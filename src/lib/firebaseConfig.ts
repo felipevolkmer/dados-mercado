@@ -1,11 +1,13 @@
-// Valores vêm do arquivo .env (veja .env.example). A configuração web do Firebase
-// não é secreta: quem protege os dados são as regras do Firestore (firestore.rules).
+// Configuração do app web do projeto Firebase "dados-mercado-781d5".
+// Ela não é secreta: quem protege os dados são as regras do Firestore (firestore.rules).
+// Para apontar para outro projeto, defina as variáveis EXPO_PUBLIC_FIREBASE_* no .env.
+const env = process.env;
 export const firebaseConfig = {
-  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  apiKey: env.EXPO_PUBLIC_FIREBASE_API_KEY || 'AIzaSyCBHDBTMowWMC8sytt-X9FdYF1ndhKVo4k',
+  authDomain: env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || 'dados-mercado-781d5.firebaseapp.com',
+  projectId: env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || 'dados-mercado-781d5',
+  storageBucket: env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || 'dados-mercado-781d5.firebasestorage.app',
+  messagingSenderId: env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '606810322687',
+  appId: env.EXPO_PUBLIC_FIREBASE_APP_ID || '1:606810322687:web:dccf73ce430b22af6cfeca',
 };
 export const firebaseConfigured = !!(firebaseConfig.apiKey && firebaseConfig.projectId);

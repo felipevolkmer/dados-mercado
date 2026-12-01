@@ -42,6 +42,12 @@ firebase.json      Firestore + Hosting
 
 As regras em `firestore.rules` exigem login Google com e-mail verificado e presença em `members`.
 
+## Projeto Firebase já criado
+
+O app aponta para o projeto **dados-mercado-781d5** (login Google ativo, Firestore em São Paulo, regras publicadas). Para liberar alguém, crie em **Firestore → members** um documento com o e-mail da pessoa como ID. Para rodar: `npm install` e `npm run web`.
+
+Os passos abaixo servem para montar um projeto Firebase novo do zero.
+
 ## Como configurar
 
 ### 1. Firebase
