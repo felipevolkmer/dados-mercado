@@ -11,7 +11,7 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 | **Relatório** | O report final, com resumo dos indicadores ao lado. Toque em um parágrafo para ajustar a redação. Botões **Baixar PDF** e **Salvar no histórico**. |
 | **Dados** | Sete etapas: parâmetros, mercado, receita, clima, indústria, anomalia climática e fechamento. Cada etapa mostra o gráfico ao vivo. Na web, aceita colar colunas do Excel. |
 | **Usuários** | Só para o master. Aprova ou recusa cadastros, bloqueia e reativa contas, define quem é master e convida pessoas por e-mail. |
-| **Histórico** | Envios salvos, agrupados por mês, com semana, indicadores, diferença em relação ao envio anterior e evolução do desvio. Ações: abrir, PDF, carregar nos dados, excluir. |
+| **Histórico** | **Rascunhos em andamento** (compartilhados com a equipe: qualquer pessoa abre, continua e salva) e **Enviados**: envios salvos, agrupados por mês, com semana, indicadores, diferença em relação ao envio anterior e evolução do desvio. Ações: abrir, PDF, carregar nos dados, excluir. |
 
 Os números que vêm preenchidos são **fictícios**, só para demonstração. Cálculos e textos automáticos ficam em `src/lib/model.ts`; gráficos em `src/lib/charts.ts`.
 
@@ -40,6 +40,7 @@ firebase.json      Firestore + Hosting
 | `users/{uid}` | Perfil de cada conta: nome, e-mail, método de login, status (`pendente`, `ativo`, `bloqueado`) e perfil (`membro`, `master`). |
 | `invites/{email}` | Convites feitos pelo master. Quem tem convite entra ativo no primeiro login. |
 | `drafts/{uid}` | Rascunho de cada pessoa na aba Dados (salvo automaticamente). |
+| `rascunhos/{id}` | Rascunhos compartilhados: título, estado do report, quem criou e quem salvou por último. Ao salvar no histórico, o rascunho passa a `enviado`. |
 | `reports/{id}` | Envios salvos no histórico, com indicadores e o estado completo do report. |
 
 Login por **Google** ou **e-mail e senha** (com confirmação do e-mail). Quem se cadastra fica pendente até o master aprovar na página Usuários. As regras em `firestore.rules` garantem isso no servidor: só contas com e-mail verificado e status `ativo` leem ou gravam dados, e só o master altera outros usuários.

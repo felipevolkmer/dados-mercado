@@ -8,6 +8,7 @@ import { MF, cleanState, fmtD, mm, nf, pc, pcs, sg } from '@/lib/model';
 import { chEvo } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Card, Center, Sheet, Spinner, c, font, st, tone } from '@/components/ui';
+import { ListaRascunhos } from '@/components/Rascunhos';
 
 const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const pDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
@@ -23,7 +24,10 @@ const Stat = ({ l, v, s }: { l: string; v: string; s?: string }) => (
 );
 
 export default function Historico() {
-  const { history, histState, deleteEnvio, setSnap, replace } = useApp();
+  const { history, histState, deleteEnvio, setSnap, replace, rascunhos } = useApp();
+  const nRasc = rascunhos.filter(r => r.status === 'aberto').length;
+  const [aba, setAba] = useState<'rascunhos' | 'enviados' | null>(null);
+  const vista = aba ?? (nRasc ? 'rascunhos' : 'enviados');
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [yr, setYr] = useState('todos');
@@ -112,10 +116,10 @@ export default function Historico() {
       <View style={{ width: '100%', maxWidth: 1040 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 14, marginBottom: 18 }}>
           <View style={{ gap: 4, flexShrink: 1 }}>
-            <Text style={[st.h2, { fontSize: 28 }]}>Histórico de envios</Text>
-            <Text style={st.muted}>Cada report salvo fica registrado com a data, os indicadores e o relatório completo.</Text>
+            <Text style={[st.h2, { fontSize: 28 }]}>Histórico</Text>
+            <Text style={st.muted}>Rascunhos que a equipe está preparando e os reports já enviados.</Text>
           </View>
-          {items.length ? (
+          {vista === 'enviados' && items.length ? (
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <TextInput value={q} onChangeText={setQ} placeholder="Buscar por data, mês ou observação" placeholderTextColor="#98a3ad" style={[st.inp, { width: narrow ? '100%' : 260 } as any]} />
               {years.length > 1 ? ['todos', ...years].map(y => (
@@ -126,8 +130,16 @@ export default function Historico() {
             </View>
           ) : null}
         </View>
-        {histState === 'error' ? <Text style={[st.muted, { backgroundColor: '#fbeee2', padding: 12, borderRadius: 10, color: c.ink, marginBottom: 12 }]}>Não foi possível atualizar o histórico agora. Os envios mostrados podem estar desatualizados.</Text> : null}
-        {!items.length ? (
+        <View style={{ flexDirection: 'row', alignSelf: 'flex-start', backgroundColor: c.surf2, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 3, marginBottom: 16 }}>
+          {([['rascunhos', `Rascunhos em andamento (${nRasc})`], ['enviados', `Enviados (${items.length})`]] as const).map(([k, l]) => (
+            <Pressable key={k} onPress={() => setAba(k)} style={[{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 7 }, vista === k && { backgroundColor: c.surf, borderWidth: 1, borderColor: c.line }]}>
+              <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 14, color: vista === k ? c.ink : c.mute }}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {vista === 'rascunhos' ? <ListaRascunhos narrow={narrow} /> : null}
+        {vista === 'enviados' && histState === 'error' ? <Text style={[st.muted, { backgroundColor: '#fbeee2', padding: 12, borderRadius: 10, color: c.ink, marginBottom: 12 }]}>Não foi possível atualizar o histórico agora. Os envios mostrados podem estar desatualizados.</Text> : null}
+        {vista !== 'enviados' ? null : !items.length ? (
           <Card style={{ padding: 48, alignItems: 'center', gap: 6 }}>
             <Text style={{ fontFamily: font, fontSize: 18, fontWeight: '600', color: c.ink }}>Nenhum envio salvo ainda</Text>
             <Text style={[st.muted, { textAlign: 'center', maxWidth: 460 }]}>Quando um report for enviado, use “Salvar no histórico” na aba Relatório. Cada envio fica aqui com a data, os indicadores e o relatório completo.</Text>

@@ -56,6 +56,23 @@ service cloud.firestore {
       allow read, write: if member() && request.auth.uid == uid;
     }
 
+    // Rascunhos compartilhados: toda a equipe lê, cria, continua e exclui.
+    // Quem grava fica registrado em createdBy/updatedBy.
+    match /rascunhos/{id} {
+      allow read: if member();
+      allow create: if member()
+        && request.resource.data.createdBy.uid == request.auth.uid
+        && request.resource.data.updatedBy.uid == request.auth.uid
+        && request.resource.data.status == 'aberto'
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 120;
+      allow update: if member()
+        && request.resource.data.updatedBy.uid == request.auth.uid
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.status in ['aberto', 'enviado']
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 120;
+      allow delete: if member();
+    }
+
     // Histórico de envios: toda a equipe lê; cria registrando o próprio uid; ninguém edita;
     // excluir é permitido a membros.
     match /reports/{id} {

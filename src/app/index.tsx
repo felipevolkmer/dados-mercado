@@ -7,15 +7,17 @@ import { MF, MS, PKey, ReportState, calc, cleanState, fmtD, missing, mm, nf, par
 import { chClima, chDev, chInd, chMerc, chRec } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Card, Chart, Field, Pill, Sheet, c, font, st, tone } from '@/components/ui';
+import { RascunhoBar, SalvarRascunhoSheet } from '@/components/Rascunhos';
 
 const SEC_NAMES: Record<string, string> = { mercado: 'Mercado faturado', receita: 'Receita tarifária', clima: 'Clima', industria: 'Produção industrial' };
 
 export default function Relatorio() {
-  const { S: draft, update, snap, setSnap, saveEnvio, history } = useApp();
+  const { S: draft, update, snap, setSnap, saveEnvio, history, atual } = useApp();
   const { width } = useWindowDimensions();
   const wide = width >= 1060;
   const S = useMemo(() => (snap ? cleanState(snap.state) : draft), [snap, draft]);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [rascOpen, setRascOpen] = useState(false);
   const [msg, setMsg] = useState('');
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3000); };
 
@@ -30,9 +32,11 @@ export default function Relatorio() {
             <Btn label="Voltar ao rascunho atual" kind="pri" small onPress={() => setSnap(null)} />
           </View>
         ) : null}
+        {!snap ? <RascunhoBar /> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
           {!snap ? <Btn label="Restaurar textos automáticos" kind="ghost" small onPress={() => update(d => { d.edits = {}; })} /> : null}
           <Btn label="Baixar PDF" onPress={pdf} />
+          {!snap ? <Btn label="Salvar rascunho" onPress={() => setRascOpen(true)} /> : null}
           {!snap ? <Btn label="Salvar no histórico" kind="pri" onPress={() => setSaveOpen(true)} /> : null}
         </View>
         {msg ? <Text style={[st.muted, { textAlign: 'right' }]}>{msg}</Text> : null}
@@ -46,7 +50,8 @@ export default function Relatorio() {
           </View>
         </View>
       </View>
-      <SaveSheet open={saveOpen} onClose={() => setSaveOpen(false)} S={draft} history={history} onSave={async note => { await saveEnvio(note); setSaveOpen(false); flash('Report salvo no histórico.'); }} />
+      <SalvarRascunhoSheet open={rascOpen} onClose={() => setRascOpen(false)} onSalvo={flash} />
+      <SaveSheet atual={atual?.titulo} open={saveOpen} onClose={() => setSaveOpen(false)} S={draft} history={history} onSave={async note => { await saveEnvio(note); setSaveOpen(false); flash('Report salvo no histórico.'); }} />
     </ScrollView>
   );
 }
@@ -183,7 +188,7 @@ const Sum = ({ l, v, t }: { l: string; v: string; t?: number }) => (
   <View style={{ flexBasis: '45%', flexGrow: 1 }}><Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text><Text style={[{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }, tone(t)]}>{v}</Text></View>
 );
 
-function SaveSheet({ open, onClose, S, history, onSave }: { open: boolean; onClose: () => void; S: ReportState; history: { dataReport: string; version: number }[]; onSave: (note: string) => Promise<void> }) {
+function SaveSheet({ atual, open, onClose, S, history, onSave }: { atual?: string; open: boolean; onClose: () => void; S: ReportState; history: { dataReport: string; version: number }[]; onSave: (note: string) => Promise<void> }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -191,7 +196,7 @@ function SaveSheet({ open, onClose, S, history, onSave }: { open: boolean; onClo
   const pend = Object.values(missing(S)).filter(v => v > 0).reduce((a, b) => a + b, 0);
   return (
     <Sheet open={open} onClose={onClose} title="Salvar no histórico">
-      <Text style={st.muted}>Registra este report como enviado. Ele fica disponível na aba Histórico para toda a equipe.</Text>
+      <Text style={st.muted}>Registra este report como enviado. Ele fica disponível na aba Histórico para toda a equipe.{atual ? ` O rascunho “${atual}” sai da lista de rascunhos em andamento.` : ''}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, padding: 14, backgroundColor: c.surf2, borderRadius: 10 }}>
         <Sum l="Data do report" v={fmtD(S.cfg.data)} />
         <Sum l="Período" v={`até ${MF[S.cfg.ref - 1]}/${S.cfg.ano}`} />
