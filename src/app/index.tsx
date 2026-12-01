@@ -1,11 +1,9 @@
 // Página inicial: relatórios em elaboração e enviados, com o botão "Novo relatório".
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { SvgXml } from 'react-native-svg';
 import { router } from 'expo-router';
 import { Relatorio, useApp } from '@/lib/store';
 import { MF, MS, fmtD, mm, nf, pc, pcs, sg } from '@/lib/model';
-import { chEvo } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Card, Center, Sheet, Spinner, c, font, st, tone } from '@/components/ui';
 import { Tag, quando } from '@/components/Meta';
@@ -16,14 +14,6 @@ const isoWeek = (dt: Date) => { const d = new Date(Date.UTC(dt.getFullYear(), dt
 const dias = (a: string, b: string) => { const x = pDate(a), y = pDate(b); return x && y ? Math.round((+x - +y) / 864e5) : 0; };
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const Stat = ({ l, v, s, last }: { l: string; v: string; s?: string; last?: boolean }) => (
-  <View style={{ flexBasis: 150, flexGrow: 1, padding: 16, borderRightWidth: last ? 0 : 1, borderColor: c.line }}>
-    <Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text>
-    <Text style={{ fontFamily: font, fontSize: 24, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
-    {s ? <Text style={[st.muted, { fontSize: 12.5 }]}>{s}</Text> : null}
-  </View>
-);
-
 export default function Relatorios() {
   const { relatorios, listaPronta, user, isMaster, pendente, areaAntiga, criar, excluir, estadoDe } = useApp();
   const { width } = useWindowDimensions();
@@ -32,7 +22,6 @@ export default function Relatorios() {
   const [confirmar, setConfirmar] = useState<Relatorio | null>(null);
   const [armed, setArmed] = useState('');
   const [q, setQ] = useState('');
-  const [evoW, setEvoW] = useState(0);
   const [erro, setErro] = useState('');
 
   const elaboracao = relatorios.filter(r => r.status === 'elaboracao').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -54,14 +43,6 @@ export default function Relatorios() {
     if (pendente && pendente !== r.id) { setConfirmar(r); return; }
     router.push({ pathname: '/relatorio/[id]', params: { id: r.id } });
   };
-
-  // Enviados: indicadores e evolução
-  const asc = [...lista].reverse(), ultimo = lista[0];
-  const gaps: number[] = [];
-  for (let i = 1; i < asc.length; i++) { const d = dias(asc[i].dataReport, asc[i - 1].dataReport); if (d > 0) gaps.push(d); }
-  const media = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null;
-  const ha = ultimo ? dias(hojeISO(), ultimo.dataReport) : null;
-  const evo = asc.filter(r => r.kpi.desv != null).slice(-26).map(r => ({ label: fmtD(r.dataReport).slice(0, 5), v: r.kpi.desv as number }));
 
   const linhasEnviados: React.ReactNode[] = [];
   let mesAtual = '';
@@ -177,20 +158,6 @@ export default function Relatorios() {
         </View>
         {enviados.length ? (
           <>
-            <Card style={{ overflow: 'hidden' }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderBottomWidth: evo.length > 1 ? 1 : 0, borderColor: c.line }}>
-                <Stat l="Envios" v={String(lista.length)} />
-                <Stat l="Último envio" v={ultimo ? fmtD(ultimo.dataReport).slice(0, 5) : '–'} s={ha == null ? '' : ha <= 0 ? 'hoje' : ha === 1 ? 'há 1 dia' : `há ${ha} dias`} />
-                <Stat l="Intervalo médio" v={media == null ? '–' : `${media} dias`} />
-                <Stat l="Assertividade no último" v={ultimo && ultimo.kpi.acc != null ? pc(ultimo.kpi.acc) : '–'} last />
-              </View>
-              {evo.length > 1 ? (
-                <View style={{ padding: 16, paddingBottom: 8 }} onLayout={e => setEvoW(e.nativeEvent.layout.width - 32)}>
-                  <Text style={[st.muted, { fontSize: 13, fontWeight: '600' }]}>Desvio projetado da receita no ano, a cada envio (R$ MM)</Text>
-                  {evoW > 0 ? <SvgXml xml={chEvo(evo, evoW, 180, { ink: c.navy, mute: c.mute, line: c.line, pos: c.pos, neg: c.neg, surf: c.surf })} width={evoW} height={180} /> : <View style={{ height: 180 }} />}
-                </View>
-              ) : null}
-            </Card>
             {linhasEnviados}
             {!lista.length ? <Text style={[st.muted, { textAlign: 'center', padding: 20 }]}>Nenhum envio encontrado para essa busca.</Text> : null}
           </>
