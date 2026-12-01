@@ -1,28 +1,71 @@
-// Estado global: usuário, perfil de acesso (Firestore users/{uid}), rascunho do report
-// (drafts/{uid}, área de trabalho de cada pessoa), rascunhos compartilhados (rascunhos/*)
-// e histórico de envios (reports/*).
+// Estado global do app.
+//
+// Modelo de dados (Firestore):
+//   relatorios/{rid}                 resumo do relatório (sem o estado completo)
+//     titulo, status ('elaboracao' | 'enviado'), dataReport, ano, ref, kpi,
+//     createdAt/createdBy, updatedAt/updatedBy, versaoAtual, enviadoAt/enviadoBy, nota
+//   relatorios/{rid}/versoes/{n}     cada versão salva: n, state, at, by, nota
+//   drafts/{uid}                     edição em andamento de cada pessoa: rid, base, state, alterado
+//   reports/*, rascunhos/*           formatos antigos (somente leitura / conversão)
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
-import { collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy, query, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { ReportState, sample, cleanState, calc } from './model';
 
-export interface Envio {
-  id: string; savedAt: string; dataReport: string; ano: number; ref: number; version: number; note: string;
-  by: { uid: string; name: string; email: string };
-  kpi: { acc: number | null; desv: number | null; desvPct: number | null; ytd: number | null; merc: number | null; mercG: number | null; next: number | null; nextG: number | null };
-  state: unknown; noImgs?: boolean;
-}
+const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
+const s = (v: unknown) => (v == null ? '' : String(v));
 
 export interface Autor { uid: string; name: string }
-export interface Rascunho {
-  id: string; titulo: string; status: 'aberto' | 'enviado'; envioId: string;
-  createdAt: string; createdBy: Autor; updatedAt: string; updatedBy: Autor; state: unknown;
+const autor = (a: any): Autor => ({ uid: s(a?.uid), name: s(a?.name) });
+
+export interface Kpi { acc: number | null; desv: number | null; desvPct: number | null; ytd: number | null; merc: number | null; mercG: number | null; next: number | null; nextG: number | null }
+const cleanKpi = (k: any): Kpi => ({ acc: n(k?.acc), desv: n(k?.desv), desvPct: n(k?.desvPct), ytd: n(k?.ytd), merc: n(k?.merc), mercG: n(k?.mercG), next: n(k?.next), nextG: n(k?.nextG) });
+export function kpiDe(st: ReportState): Kpi {
+  const K = calc(st), c2 = st.merc[2];
+  return { acc: K.acc, desv: K.desv, desvPct: K.desvPct, ytd: K.ytd, merc: c2.v[1], mercG: K.g[2][1], next: c2.v[2], nextG: K.g[2][2] };
 }
-/** Rascunho aberto na área de trabalho: id, título e a versão (updatedAt) que foi carregada. */
-export interface Atual { id: string; titulo: string; base: string }
-export type SalvarRascunho = { ok: true } | { ok: false; conflito: { nome: string; em: string } };
+
+export type Origem = 'relatorio' | 'envio-antigo' | 'rascunho-antigo';
+export interface Relatorio {
+  id: string; origem: Origem; titulo: string; status: 'elaboracao' | 'enviado';
+  dataReport: string; ano: number; ref: number; kpi: Kpi;
+  createdAt: string; createdBy: Autor; updatedAt: string; updatedBy: Autor;
+  versaoAtual: number; enviadoAt: string; enviadoBy: Autor; nota: string;
+  state?: unknown; // só nos formatos antigos
+}
+export interface Versao { n: number; at: string; by: Autor; nota: string; state: unknown }
+
+function cleanRel(id: string, d: any): Relatorio {
+  d = d || {};
+  return {
+    id, origem: 'relatorio', titulo: s(d.titulo).slice(0, 120) || 'Sem título', status: d.status === 'enviado' ? 'enviado' : 'elaboracao',
+    dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
+    createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy),
+    versaoAtual: n(d.versaoAtual) || 1, enviadoAt: s(d.enviadoAt), enviadoBy: autor(d.enviadoBy), nota: s(d.nota).slice(0, 600),
+  };
+}
+/** Envios do formato antigo (coleção reports) aparecem como enviados, somente leitura. */
+function legadoEnvio(id: string, d: any): Relatorio {
+  d = d || {}; const b = autor(d.by);
+  return {
+    id, origem: 'envio-antigo', titulo: `Report ${s(d.dataReport).slice(0, 10).split('-').reverse().join('/')}`, status: 'enviado',
+    dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
+    createdAt: s(d.savedAt), createdBy: b, updatedAt: s(d.savedAt), updatedBy: b, versaoAtual: n(d.version) || 1,
+    enviadoAt: s(d.savedAt), enviadoBy: b, nota: s(d.note).slice(0, 600), state: d.state,
+  };
+}
+/** Rascunhos do formato anterior: aparecem em elaboração e viram relatório ao abrir. */
+function legadoRascunho(id: string, d: any): Relatorio | null {
+  if (!d || d.status === 'enviado') return null;
+  const st = cleanState(d.state);
+  return {
+    id, origem: 'rascunho-antigo', titulo: s(d.titulo) || 'Rascunho', status: 'elaboracao', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref,
+    kpi: kpiDe(st), createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy),
+    versaoAtual: 0, enviadoAt: '', enviadoBy: { uid: '', name: '' }, nota: '', state: d.state,
+  };
+}
 
 export type Status = 'pendente' | 'ativo' | 'bloqueado';
 export type Role = 'membro' | 'master';
@@ -34,62 +77,61 @@ export const cleanPerfil = (uid: string, d: any): Perfil => ({
 });
 
 type Access = 'loading' | 'signedOut' | 'unverified' | 'checking' | 'pending' | 'blocked' | 'ok' | 'error';
+export type Resultado = { ok: true; n?: number } | { ok: false; conflito: { n: number; nome: string; em: string } };
+export interface NovoRelatorio { titulo: string; data: string; ref: number; base: string /* id, 'exemplo' ou 'area-antiga' */ }
+
 interface Ctx {
   user: User | null; access: Access; perfil: Perfil | null; isMaster: boolean; recheck: () => Promise<void>;
-  S: ReportState; ready: boolean; saving: boolean;
+  relatorios: Relatorio[]; listaPronta: boolean;
+  /** Relatório em que tenho alterações ainda não salvas como versão (se houver). */
+  pendente: string | null;
+  /** Dados da área de trabalho do formato anterior (antes dos relatórios versionados). */
+  areaAntiga: boolean;
+  // editor do relatório aberto
+  rid: string | null; meta: Relatorio | null; S: ReportState; ready: boolean; saving: boolean;
+  alterado: boolean; base: number; vendoVersao: number | null; somenteLeitura: boolean;
+  abrir: (rid: string, versao?: number | null) => Promise<void>;
   update: (fn: (d: ReportState) => void) => void; replace: (s: ReportState) => void;
-  history: Envio[]; histState: 'loading' | 'ok' | 'error';
-  saveEnvio: (note: string) => Promise<void>; deleteEnvio: (id: string) => Promise<void>;
-  snap: Envio | null; setSnap: (e: Envio | null) => void;
-  rascunhos: Rascunho[]; atual: Atual | null; alterado: boolean;
-  salvarRascunho: (titulo: string, modo: 'atualizar' | 'novo', forcar?: boolean) => Promise<SalvarRascunho>;
-  abrirRascunho: (r: Rascunho) => void; excluirRascunho: (id: string) => Promise<void>; desvincular: () => void;
+  salvarVersao: (nota: string, forcar?: boolean) => Promise<Resultado>;
+  enviar: (nota: string) => Promise<Resultado>;
+  descartar: () => Promise<void>;
+  restaurar: (v: Versao) => Promise<void>;
+  criar: (o: NovoRelatorio) => Promise<string>;
+  excluir: (rid: string) => Promise<void>;
+  carregarVersoes: (rid: string) => Promise<Versao[]>;
+  estadoDe: (r: Relatorio) => Promise<ReportState>;
 }
 const C = createContext<Ctx | null>(null);
 export const useApp = () => { const c = useContext(C); if (!c) throw new Error('fora do AppProvider'); return c; };
 
-const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
-const s = (v: unknown) => (v == null ? '' : String(v));
-const autor = (a: any): Autor => ({ uid: s(a?.uid), name: s(a?.name) });
-function cleanRascunho(id: string, d: any): Rascunho {
-  d = d || {};
-  return { id, titulo: s(d.titulo).slice(0, 120) || 'Sem título', status: d.status === 'enviado' ? 'enviado' : 'aberto', envioId: s(d.envioId),
-    createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy), state: d.state };
-}
-function cleanEnvio(id: string, d: any): Envio {
-  d = d || {}; const k = d.kpi || {}, b = d.by || {};
-  return {
-    id, savedAt: s(d.savedAt), dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, version: n(d.version) || 1, note: s(d.note).slice(0, 600),
-    by: { uid: s(b.uid), name: s(b.name), email: s(b.email) },
-    kpi: { acc: n(k.acc), desv: n(k.desv), desvPct: n(k.desvPct), ytd: n(k.ytd), merc: n(k.merc), mercG: n(k.mercG), next: n(k.next), nextG: n(k.nextG) },
-    state: d.state, noImgs: !!d.noImgs,
-  };
-}
-
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [access, setAccess] = useState<Access>('loading');
+  const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const perfilUnsub = useRef<Unsubscribe | null>(null);
+
+  const [rels, setRels] = useState<Relatorio[]>([]);
+  const [antigos, setAntigos] = useState<Relatorio[]>([]);
+  const [rascAntigos, setRascAntigos] = useState<Relatorio[]>([]);
+  const [listaPronta, setListaPronta] = useState(false);
+  const [pendente, setPendente] = useState<string | null>(null);
+  const [areaAntiga, setAreaAntiga] = useState(false);
+
+  const [rid, setRid] = useState<string | null>(null);
   const [S, setS] = useState<ReportState>(sample);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [history, setHistory] = useState<Envio[]>([]);
-  const [histState, setHistState] = useState<'loading' | 'ok' | 'error'>('loading');
-  const [snap, setSnap] = useState<Envio | null>(null);
-  const [rascunhos, setRascunhos] = useState<Rascunho[]>([]);
-  const [atual, setAtualState] = useState<Atual | null>(null);
-  const [alterado, setAlteradoState] = useState(false);
-  const atualRef = useRef<Atual | null>(null);
-  const alteradoRef = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [alterado, setAlterado] = useState(false);
+  const [base, setBase] = useState(0);
+  const [vendoVersao, setVendoVersao] = useState<number | null>(null);
   const latest = useRef(S);
+  const ctxRef = useRef({ rid: null as string | null, base: 0, alterado: false });
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [perfil, setPerfil] = useState<Perfil | null>(null);
-  const perfilUnsub = useRef<Unsubscribe | null>(null);
-  const draftLoaded = useRef(false);
-
+  /* ---------- acesso ---------- */
   const evaluate = useCallback(async (u: User | null) => {
     perfilUnsub.current?.(); perfilUnsub.current = null;
-    setUser(u); setReady(false); setSnap(null); setPerfil(null); draftLoaded.current = false;
+    setUser(u); setPerfil(null); setRid(null); setReady(false);
     if (!u) { setAccess('signedOut'); return; }
     const isPassword = u.providerData.some(p => p.providerId === 'password') && !u.providerData.some(p => p.providerId === 'google.com');
     if (isPassword && !u.emailVerified) { setAccess('unverified'); return; }
@@ -98,7 +140,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const ref = doc(db, 'users', u.uid);
       if (!(await getDoc(ref)).exists()) {
-        // Convite feito pelo master libera o acesso direto no primeiro login.
         let inv: any = null;
         try { const i = await getDoc(doc(db, 'invites', email)); if (i.exists()) inv = i.data(); } catch {}
         await setDoc(ref, {
@@ -106,140 +147,181 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           status: inv ? 'ativo' : 'pendente', role: inv?.role === 'master' ? 'master' : 'membro',
         });
       }
-      perfilUnsub.current = onSnapshot(ref, async snapP => {
+      perfilUnsub.current = onSnapshot(ref, snapP => {
         const p = cleanPerfil(u.uid, snapP.data());
         setPerfil(p);
-        if (p.status === 'pendente') { setAccess('pending'); return; }
-        if (p.status === 'bloqueado') { setAccess('blocked'); return; }
-        if (!draftLoaded.current) {
-          draftLoaded.current = true;
-          try {
-            const d = await getDoc(doc(db, 'drafts', u.uid));
-            const st = d.exists() ? cleanState(d.data().state) : sample();
-            latest.current = st; setS(st);
-            const cur = d.exists() ? d.data().current : null;
-            const at: Atual | null = cur?.id ? { id: s(cur.id), titulo: s(cur.titulo), base: s(cur.base) } : null;
-            atualRef.current = at; setAtualState(at);
-            alteradoRef.current = !!(d.exists() && d.data().alterado); setAlteradoState(alteradoRef.current);
-          } catch {}
-          setReady(true);
-        }
-        setAccess('ok');
+        setAccess(p.status === 'pendente' ? 'pending' : p.status === 'bloqueado' ? 'blocked' : 'ok');
       }, () => setAccess('error'));
-    } catch {
-      setAccess('error');
-    }
+    } catch { setAccess('error'); }
   }, []);
-
   useEffect(() => onAuthStateChanged(auth, u => { evaluate(u); }), [evaluate]);
   useEffect(() => () => perfilUnsub.current?.(), []);
-
-  /** Recarrega a conta (ex.: depois de confirmar o e-mail) e reavalia o acesso. */
   const recheck = useCallback(async () => {
-    const u = auth.currentUser;
-    if (!u) return;
-    await u.reload();
-    await u.getIdToken(true);
-    await evaluate(auth.currentUser);
+    const u = auth.currentUser; if (!u) return;
+    await u.reload(); await u.getIdToken(true); await evaluate(auth.currentUser);
   }, [evaluate]);
 
+  /* ---------- listas ---------- */
   useEffect(() => {
     if (access !== 'ok') return;
-    const q = query(collection(db, 'reports'), orderBy('savedAt', 'desc'), limit(500));
-    return onSnapshot(q, snapq => { setHistory(snapq.docs.map(d => cleanEnvio(d.id, d.data()))); setHistState('ok'); }, () => setHistState('error'));
-  }, [access]);
+    const u1 = onSnapshot(query(collection(db, 'relatorios'), orderBy('updatedAt', 'desc'), limit(500)),
+      q => { setRels(q.docs.map(d => cleanRel(d.id, d.data()))); setListaPronta(true); }, () => setListaPronta(true));
+    const u2 = onSnapshot(query(collection(db, 'reports'), orderBy('savedAt', 'desc'), limit(500)), q => setAntigos(q.docs.map(d => legadoEnvio(d.id, d.data()))), () => {});
+    const u3 = onSnapshot(collection(db, 'rascunhos'), q => setRascAntigos(q.docs.map(d => legadoRascunho(d.id, d.data())).filter((x): x is Relatorio => !!x)), () => {});
+    const u4 = user ? onSnapshot(doc(db, 'drafts', user.uid), d => { const x = d.data(); setPendente(x && x.alterado && x.rid ? String(x.rid) : null); setAreaAntiga(!!(x && !x.rid && x.state)); }, () => {}) : () => {};
+    return () => { u1(); u2(); u3(); u4(); };
+  }, [access, user]);
+  const relatorios = useMemo(() => [...rels, ...rascAntigos, ...antigos], [rels, rascAntigos, antigos]);
+  const meta = useMemo(() => (rid ? relatorios.find(r => r.id === rid) || null : null), [rid, relatorios]);
 
-  useEffect(() => {
-    if (access !== 'ok') return;
-    const q = query(collection(db, 'rascunhos'), orderBy('updatedAt', 'desc'), limit(200));
-    return onSnapshot(q, sq => setRascunhos(sq.docs.map(d => cleanRascunho(d.id, d.data()))), () => {});
-  }, [access]);
-
-  /** Grava a área de trabalho (drafts/{uid}) com o rascunho vinculado. */
-  const persist = useCallback((st: ReportState, now = false) => {
-    if (!user) return;
+  /* ---------- edição em andamento (drafts/{uid}) ---------- */
+  const gravarDraft = useCallback((st: ReportState, agora = false) => {
+    if (!user || !ctxRef.current.rid) return;
     if (timer.current) clearTimeout(timer.current);
     setSaving(true);
+    const { rid: r, base: b, alterado: a } = ctxRef.current;
     const write = async () => {
-      try { await setDoc(doc(db, 'drafts', user.uid), { state: st, updatedAt: new Date().toISOString(), current: atualRef.current, alterado: alteradoRef.current }); } catch {}
+      try { await setDoc(doc(db, 'drafts', user.uid), { rid: r, base: b, alterado: a, state: st, updatedAt: new Date().toISOString() }); } catch {}
       setSaving(false);
     };
-    if (now) write(); else timer.current = setTimeout(write, 900);
+    if (agora) write(); else timer.current = setTimeout(write, 900);
   }, [user]);
 
-  const setVinculo = (at: Atual | null, alt: boolean) => { atualRef.current = at; setAtualState(at); alteradoRef.current = alt; setAlteradoState(alt); };
+  const definir = (r: string | null, st: ReportState, b: number, alt: boolean) => {
+    ctxRef.current = { rid: r, base: b, alterado: alt };
+    latest.current = st; setRid(r); setS(st); setBase(b); setAlterado(alt);
+  };
 
-  const replace = useCallback((st: ReportState) => { latest.current = st; setS(st); persist(st); }, [persist]);
+  const versaoState = async (r: string, v: number) => {
+    const d = await getDoc(doc(db, 'relatorios', r, 'versoes', String(v)));
+    return d.exists() ? cleanState(d.data().state) : sample();
+  };
+
+  const estadoDe = useCallback(async (r: Relatorio): Promise<ReportState> => {
+    if (r.origem !== 'relatorio') return cleanState(r.state);
+    return versaoState(r.id, r.versaoAtual);
+  }, []);
+
+  /** Abre um relatório. Se houver edição minha em andamento nele, retoma de onde parei. */
+  const abrir = useCallback(async (r: string, versao: number | null = null) => {
+    if (!user) return;
+    setReady(false); setVendoVersao(versao);
+    const m = await getDoc(doc(db, 'relatorios', r));
+    if (!m.exists()) { setRid(r); setReady(true); return; }
+    const mt = cleanRel(r, m.data());
+    if (versao != null) { definir(r, await versaoState(r, versao), versao, false); setReady(true); return; }
+    let st: ReportState | null = null, b = mt.versaoAtual, alt = false;
+    if (mt.status === 'elaboracao') {
+      const d = await getDoc(doc(db, 'drafts', user.uid));
+      const dd = d.exists() ? d.data() : null;
+      if (dd && dd.rid === r && dd.alterado) { st = cleanState(dd.state); b = n(dd.base) || mt.versaoAtual; alt = true; }
+    }
+    if (!st) st = await versaoState(r, mt.versaoAtual);
+    definir(r, st, b, alt);
+    setReady(true);
+  }, [user]);
+
+  const replace = useCallback((st: ReportState) => {
+    latest.current = st; setS(st);
+    if (!ctxRef.current.alterado) { ctxRef.current.alterado = true; setAlterado(true); }
+    gravarDraft(st);
+  }, [gravarDraft]);
   const update = useCallback((fn: (d: ReportState) => void) => {
     const next: ReportState = JSON.parse(JSON.stringify(latest.current));
-    fn(next);
-    if (!alteradoRef.current) { alteradoRef.current = true; setAlteradoState(true); }
-    replace(next);
+    fn(next); replace(next);
   }, [replace]);
 
   const quem = useCallback((): Autor => ({ uid: user?.uid || '', name: user?.displayName || user?.email || '' }), [user]);
 
-  const salvarRascunho = useCallback(async (titulo: string, modo: 'atualizar' | 'novo', forcar = false): Promise<SalvarRascunho> => {
-    if (!user) throw new Error('Faça login novamente.');
-    const st: ReportState = JSON.parse(JSON.stringify(latest.current)), agora = new Date().toISOString();
-    const at = atualRef.current;
-    if (modo === 'atualizar' && at) {
-      const ref = doc(db, 'rascunhos', at.id), remoto = await getDoc(ref);
-      if (remoto.exists() && remoto.data().status !== 'enviado') {
-        const r = cleanRascunho(at.id, remoto.data());
-        if (!forcar && r.updatedAt !== at.base && r.updatedBy.uid !== user.uid) return { ok: false, conflito: { nome: r.updatedBy.name, em: r.updatedAt } };
-        await updateDoc(ref, { titulo, state: st, updatedAt: agora, updatedBy: quem() });
-        setVinculo({ id: at.id, titulo, base: agora }, false);
-        persist(st, true);
-        return { ok: true };
-      }
+  /** Grava uma nova versão (n = atual + 1) e atualiza o resumo, numa única operação. */
+  const gravarVersao = useCallback(async (r: string, st: ReportState, nota: string, extra: Record<string, unknown> = {}, forcar = false): Promise<Resultado> => {
+    const ref = doc(db, 'relatorios', r), atual = await getDoc(ref);
+    if (!atual.exists()) throw new Error('Relatório não encontrado.');
+    const mt = cleanRel(r, atual.data());
+    if (mt.status === 'enviado') throw new Error('Este relatório já foi enviado.');
+    if (!forcar && mt.versaoAtual !== ctxRef.current.base && mt.updatedBy.uid !== user?.uid)
+      return { ok: false, conflito: { n: mt.versaoAtual, nome: mt.updatedBy.name, em: mt.updatedAt } };
+    const nv = mt.versaoAtual + 1, agora = new Date().toISOString(), eu = quem();
+    const b = writeBatch(db);
+    b.set(doc(db, 'relatorios', r, 'versoes', String(nv)), { n: nv, state: st, at: agora, by: eu, nota });
+    b.update(ref, { versaoAtual: nv, updatedAt: agora, updatedBy: eu, kpi: kpiDe(st), dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, ...extra });
+    await b.commit();
+    return { ok: true, n: nv };
+  }, [user, quem]);
+
+  const salvarVersao = useCallback(async (nota: string, forcar = false) => {
+    const r = ctxRef.current.rid; if (!r) throw new Error('Nenhum relatório aberto.');
+    const st = latest.current, res = await gravarVersao(r, st, nota, {}, forcar);
+    if (res.ok) { definir(r, st, res.n!, false); gravarDraft(st, true); }
+    return res;
+  }, [gravarVersao, gravarDraft]);
+
+  const enviar = useCallback(async (nota: string) => {
+    const r = ctxRef.current.rid; if (!r) throw new Error('Nenhum relatório aberto.');
+    const st = latest.current, agora = new Date().toISOString();
+    const res = await gravarVersao(r, st, nota || 'Versão enviada', { status: 'enviado', enviadoAt: agora, enviadoBy: quem(), nota }, false);
+    if (res.ok) { definir(r, st, res.n!, false); gravarDraft(st, true); }
+    return res;
+  }, [gravarVersao, gravarDraft, quem]);
+
+  const descartar = useCallback(async () => {
+    const r = ctxRef.current.rid; if (!r) return;
+    const m = await getDoc(doc(db, 'relatorios', r)); const mt = cleanRel(r, m.data());
+    const st = await versaoState(r, mt.versaoAtual);
+    definir(r, st, mt.versaoAtual, false); gravarDraft(st, true);
+  }, [gravarDraft]);
+
+  /** Restaurar = gravar o conteúdo de uma versão antiga como nova versão. */
+  const restaurar = useCallback(async (v: Versao) => {
+    const r = ctxRef.current.rid; if (!r) return;
+    const st = cleanState(v.state);
+    ctxRef.current.base = (await getDoc(doc(db, 'relatorios', r))).data()?.versaoAtual;
+    const res = await gravarVersao(r, st, `Restaurada a partir da v${v.n}`, {}, true);
+    if (res.ok) { definir(r, st, res.n!, false); gravarDraft(st, true); }
+  }, [gravarVersao, gravarDraft]);
+
+  const criar = useCallback(async (o: NovoRelatorio) => {
+    let st: ReportState;
+    if (o.base === 'exemplo') st = sample();
+    else if (o.base === 'area-antiga' && user) {
+      const d = await getDoc(doc(db, 'drafts', user.uid));
+      st = d.exists() ? cleanState(d.data().state) : sample();
+    } else {
+      const r = relatorios.find(x => x.id === o.base);
+      st = r ? await estadoDe(r) : sample();
     }
-    const id = 'd' + Date.now();
-    await setDoc(doc(db, 'rascunhos', id), { titulo, status: 'aberto', envioId: '', state: st, createdAt: agora, createdBy: quem(), updatedAt: agora, updatedBy: quem() });
-    setVinculo({ id, titulo, base: agora }, false);
-    persist(st, true);
-    return { ok: true };
-  }, [user, quem, persist]);
+    st = JSON.parse(JSON.stringify(st));
+    st.cfg.data = o.data; st.cfg.ref = o.ref; st.edits = {};
+    const id = 'r' + Date.now().toString(36), agora = new Date().toISOString(), eu = quem();
+    const b = writeBatch(db);
+    b.set(doc(db, 'relatorios', id), {
+      titulo: o.titulo, status: 'elaboracao', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, kpi: kpiDe(st),
+      createdAt: agora, createdBy: eu, updatedAt: agora, updatedBy: eu, versaoAtual: 1, enviadoAt: '', enviadoBy: { uid: '', name: '' }, nota: '',
+      baseDe: o.base,
+    });
+    const base = relatorios.find(x => x.id === o.base);
+    b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, nota: base ? `Criado a partir de “${base.titulo}”` : o.base === 'area-antiga' ? 'Criado com os dados da área de trabalho anterior' : 'Criado com dados de exemplo' });
+    await b.commit();
+    // Rascunho antigo convertido: sai da lista antiga.
+    if (base?.origem === 'rascunho-antigo') { try { await deleteDoc(doc(db, 'rascunhos', base.id)); } catch {} }
+    return id;
+  }, [relatorios, estadoDe, quem, user]);
 
-  const abrirRascunho = useCallback((r: Rascunho) => {
-    const st = cleanState(r.state);
-    setVinculo({ id: r.id, titulo: r.titulo, base: r.updatedAt }, false);
-    latest.current = st; setS(st); persist(st, true);
-  }, [persist]);
+  const excluir = useCallback(async (r: string) => { await deleteDoc(doc(db, 'relatorios', r)); }, []);
 
-  const excluirRascunho = useCallback(async (id: string) => {
-    await deleteDoc(doc(db, 'rascunhos', id));
-    if (atualRef.current?.id === id) { setVinculo(null, true); persist(latest.current, true); }
-  }, [persist]);
+  const carregarVersoes = useCallback(async (r: string) => {
+    const q = await getDocs(query(collection(db, 'relatorios', r, 'versoes'), orderBy('n', 'desc'), limit(200)));
+    return q.docs.map(d => ({ n: n(d.data().n) || 0, at: s(d.data().at), by: autor(d.data().by), nota: s(d.data().nota), state: d.data().state }));
+  }, []);
 
-  const desvincular = useCallback(() => { setVinculo(null, true); persist(latest.current, true); }, [persist]);
+  const somenteLeitura = !!(meta && meta.status === 'enviado') || vendoVersao != null;
 
-  const saveEnvio = useCallback(async (note: string) => {
-    if (!user) throw new Error('Faça login novamente.');
-    const st: ReportState = JSON.parse(JSON.stringify(latest.current)), K = calc(st), c2 = st.merc[2];
-    const same = history.filter(h => h.dataReport === st.cfg.data);
-    const version = same.reduce((m, h) => Math.max(m, h.version), 0) + 1;
-    const body: Record<string, unknown> = {
-      savedAt: new Date().toISOString(), dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, version, note,
-      by: { uid: user.uid, name: user.displayName || '', email: user.email || '' },
-      kpi: { acc: K.acc, desv: K.desv, desvPct: K.desvPct, ytd: K.ytd, merc: c2.v[1], mercG: K.g[2][1], next: c2.v[2], nextG: K.g[2][2] },
-      state: st,
-    };
-    if (JSON.stringify(body).length > 900_000) { st.anom.imgs.forEach(i => (i.src = '')); body.noImgs = true; }
-    const envioId = 'r' + Date.now();
-    await setDoc(doc(db, 'reports', envioId), body);
-    const at = atualRef.current;
-    if (at) {
-      try { await updateDoc(doc(db, 'rascunhos', at.id), { status: 'enviado', envioId, updatedAt: new Date().toISOString(), updatedBy: quem() }); } catch {}
-      setVinculo(null, false);
-      persist(latest.current, true);
-    }
-  }, [user, history, quem, persist]);
-
-  const deleteEnvio = useCallback(async (id: string) => { await deleteDoc(doc(db, 'reports', id)); }, []);
-
-  const value = useMemo<Ctx>(() => ({ user, access, perfil, isMaster: perfil?.role === 'master' && perfil.status === 'ativo', recheck, S, ready, saving, update, replace, history, histState, saveEnvio, deleteEnvio, snap, setSnap, rascunhos, atual, alterado, salvarRascunho, abrirRascunho, excluirRascunho, desvincular }),
-    [user, access, perfil, recheck, S, ready, saving, update, replace, history, histState, saveEnvio, deleteEnvio, snap, rascunhos, atual, alterado, salvarRascunho, abrirRascunho, excluirRascunho, desvincular]);
+  const value = useMemo<Ctx>(() => ({
+    user, access, perfil, isMaster: perfil?.role === 'master' && perfil.status === 'ativo', recheck,
+    relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
+    abrir, update, replace, salvarVersao, enviar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe,
+  }), [user, access, perfil, recheck, relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
+    abrir, update, replace, salvarVersao, enviar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 

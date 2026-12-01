@@ -56,6 +56,40 @@ service cloud.firestore {
       allow read, write: if member() && request.auth.uid == uid;
     }
 
+    // Relatórios compartilhados com controle de versão.
+    // O resumo (relatorios/{rid}) e cada versão (versoes/{n}) são gravados juntos;
+    // a versão n precisa ser exatamente a nova versaoAtual do resumo.
+    match /relatorios/{rid} {
+      function autorOk(a) { return a.uid == request.auth.uid; }
+      allow read: if member();
+      allow create: if member()
+        && autorOk(request.resource.data.createdBy) && autorOk(request.resource.data.updatedBy)
+        && request.resource.data.status == 'elaboracao'
+        && request.resource.data.versaoAtual == 1
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() > 0 && request.resource.data.titulo.size() <= 120;
+      // Só relatórios em elaboração mudam; cada mudança avança uma versão e registra quem fez.
+      allow update: if member()
+        && resource.data.status == 'elaboracao'
+        && request.resource.data.status in ['elaboracao', 'enviado']
+        && autorOk(request.resource.data.updatedBy)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.titulo == resource.data.titulo
+        && request.resource.data.versaoAtual == resource.data.versaoAtual + 1
+        && existsAfter(/databases/$(database)/documents/relatorios/$(rid)/versoes/$(string(request.resource.data.versaoAtual)));
+      allow delete: if master();
+
+      match /versoes/{n} {
+        allow read: if member();
+        allow create: if member()
+          && autorOk(request.resource.data.by)
+          && request.resource.data.n == getAfter(/databases/$(database)/documents/relatorios/$(rid)).data.versaoAtual
+          && n == string(request.resource.data.n);
+        allow update, delete: if false;
+      }
+    }
+
+    // Formato anterior (rascunhos): leitura e conversão/remoção pela equipe.
     // Rascunhos compartilhados: toda a equipe lê, cria, continua e exclui.
     // Quem grava fica registrado em createdBy/updatedBy.
     match /rascunhos/{id} {

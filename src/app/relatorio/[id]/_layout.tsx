@@ -1,0 +1,158 @@
+// Moldura de um relatório: cabeçalho (status, autoria, versão), abas internas e ações.
+import React, { useEffect, useState } from 'react';
+import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Slot, router, useLocalSearchParams, usePathname } from 'expo-router';
+import { useApp } from '@/lib/store';
+import { MF, fmtD } from '@/lib/model';
+import { exportPdf } from '@/lib/pdf';
+import { Btn, Center, Sheet, Spinner, c, font, st } from '@/components/ui';
+import { Tag, quando } from '@/components/Meta';
+
+const quemFoi = (a: { uid: string; name: string }, eu?: string) => (a.uid && a.uid === eu ? 'você' : a.name || 'alguém');
+
+export default function RelatorioLayout() {
+  const { id, v } = useLocalSearchParams<{ id: string; v?: string }>();
+  const path = usePathname();
+  const { width } = useWindowDimensions();
+  const narrow = width < 760;
+  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, enviar, descartar, saving } = useApp();
+  const versao = v ? Number(v) : null;
+  const [modal, setModal] = useState<'' | 'salvar' | 'enviar' | 'descartar'>('');
+  const [msg, setMsg] = useState('');
+  const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500); };
+
+  useEffect(() => { abrir(id, versao); }, [id, versao, abrir]);
+  // Sem alterações minhas: acompanha automaticamente a versão mais nova salva por outra pessoa.
+  useEffect(() => {
+    if (meta && rid === id && ready && !alterado && versao == null && meta.versaoAtual !== base) abrir(id, null);
+  }, [meta, rid, id, ready, alterado, versao, base, abrir]);
+
+  if (!ready || rid !== id) return <Center><Spinner /></Center>;
+  if (!meta) return <Center><Text style={st.h2}>Relatório não encontrado</Text><Btn label="Voltar aos relatórios" onPress={() => router.replace('/')} /></Center>;
+
+  const aba = path.endsWith('/dados') ? 'dados' : path.endsWith('/versoes') ? 'versoes' : 'relatorio';
+  const go = (a: string) => router.replace({ pathname: a === 'relatorio' ? '/relatorio/[id]' : `/relatorio/[id]/${a}` as any, params: { id } });
+  const outroSalvou = alterado && meta.versaoAtual > base;
+  const enviado = meta.status === 'enviado';
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ backgroundColor: c.surf, borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: narrow ? 14 : 28, paddingTop: 14, gap: 10 }}>
+        <View style={{ width: '100%', maxWidth: 1180, alignSelf: 'center', gap: 10 }}>
+          <Pressable onPress={() => router.push('/')} hitSlop={8}><Text style={{ fontFamily: font, fontSize: 13.5, fontWeight: '600', color: c.navy }}>← Relatórios</Text></Pressable>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
+            <View style={{ flex: 1, minWidth: 260, gap: 4 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '600', color: c.ink }}>{meta.titulo}</Text>
+                <Tag fg={enviado ? c.pos : '#9a5b14'} bg={enviado ? '#e3f3f0' : '#fbeee2'}>{enviado ? 'Enviado' : 'Em elaboração'}</Tag>
+                <Tag fg={c.navy} bg="#e8eef4">v{vendoVersao ?? meta.versaoAtual}</Tag>
+              </View>
+              <Text style={[st.muted, { fontSize: 13 }]}>
+                Report de {fmtD(S.cfg.data)} · receita realizada até {MF[S.cfg.ref - 1]}/{S.cfg.ano}
+              </Text>
+              <Text style={[st.muted, { fontSize: 12.5 }]}>
+                Criado por {quemFoi(meta.createdBy, user?.uid)} {quando(meta.createdAt)} · Última modificação por {quemFoi(meta.updatedBy, user?.uid)} {quando(meta.updatedAt)}
+                {enviado ? ` · Enviado por ${quemFoi(meta.enviadoBy, user?.uid)} ${quando(meta.enviadoAt)}` : ''}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Btn label="Baixar PDF" onPress={() => exportPdf(S).catch(e => flash(e?.message || 'Não foi possível gerar o PDF.'))} />
+              {!somenteLeitura ? <Btn label="Salvar versão" kind={alterado ? 'pri' : 'sec'} disabled={!alterado} onPress={() => setModal('salvar')} /> : null}
+              {!somenteLeitura ? <Btn label="Enviar" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('enviar')} /> : null}
+            </View>
+          </View>
+
+          {vendoVersao != null ? (
+            <Faixa cor="azul" texto={`Você está vendo a v${vendoVersao}, somente leitura.`}>
+              <Btn small label={`Voltar para a v${meta.versaoAtual}`} kind="pri" onPress={() => router.replace({ pathname: '/relatorio/[id]', params: { id } })} />
+            </Faixa>
+          ) : enviado ? (
+            <Faixa cor="verde" texto="Este relatório foi enviado e está travado. Para o próximo, use “Novo relatório” na página inicial, partindo deste." />
+          ) : alterado ? (
+            <Faixa cor="laranja" texto={outroSalvou
+              ? `${quemFoi(meta.updatedBy, user?.uid)} salvou a v${meta.versaoAtual} depois que você começou a editar a v${base}. Ao salvar, suas alterações viram a v${meta.versaoAtual + 1}; a versão anterior continua no histórico.`
+              : `Alterações não salvas, feitas sobre a v${base}. Só você vê até salvar uma versão.${saving ? ' Guardando rascunho…' : ''}`}>
+              <Btn small label="Descartar" onPress={() => setModal('descartar')} />
+              <Btn small kind="pri" label="Salvar versão" onPress={() => setModal('salvar')} />
+            </Faixa>
+          ) : null}
+          {msg ? <Text style={[st.muted, { color: c.pos }]}>{msg}</Text> : null}
+
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            {([['relatorio', 'Relatório'], ...(somenteLeitura ? [] : [['dados', 'Dados']]), ['versoes', `Versões (${meta.versaoAtual})`]] as [string, string][]).map(([k, l]) => (
+              <Pressable key={k} onPress={() => go(k)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 3, borderColor: aba === k ? c.navy : 'transparent' }}>
+                <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 14, color: aba === k ? c.ink : c.mute }}>{l}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </View>
+      <View style={{ flex: 1 }}><Slot /></View>
+
+      <NotaSheet open={modal === 'salvar'} titulo="Salvar versão" botao={`Salvar v${meta.versaoAtual + 1}`}
+        texto={`A versão fica registrada com o seu nome e a data. Toda a equipe passa a ver esta versão.${outroSalvou ? ` Atenção: ${quemFoi(meta.updatedBy, user?.uid)} salvou a v${meta.versaoAtual} enquanto você editava.` : ''}`}
+        placeholder="O que mudou? (opcional) Ex.: atualizei a receita de outubro"
+        onClose={() => setModal('')}
+        onConfirm={async nota => { const r = await salvarVersao(nota, true); if (r.ok) flash(`Versão v${r.n} salva.`); }} />
+      <NotaSheet open={modal === 'enviar'} titulo="Enviar relatório" botao="Enviar e travar"
+        texto={`Registra o relatório como enviado${alterado ? ', salvando antes suas alterações como nova versão' : ''}. Depois de enviado ele fica travado; para o próximo, crie um novo relatório a partir deste.`}
+        placeholder="Observação (opcional) Ex.: enviado à Diretoria após a reunião semanal"
+        onClose={() => setModal('')}
+        resumo={<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, padding: 12, backgroundColor: c.surf2, borderRadius: 10 }}>
+          <Resumo l="Data do report" v={fmtD(S.cfg.data)} /><Resumo l="Período" v={`até ${MF[S.cfg.ref - 1]}/${S.cfg.ano}`} />
+        </View>}
+        onConfirm={async nota => {
+          const r = await enviar(nota);
+          if (!r.ok) throw new Error(`${r.conflito.nome} salvou a v${r.conflito.n} ${quando(r.conflito.em)}. Abra a versão mais nova antes de enviar.`);
+          flash('Relatório enviado.');
+        }} />
+      <Sheet open={modal === 'descartar'} onClose={() => setModal('')} title="Descartar alterações?">
+        <Text style={st.muted}>Suas alterações não salvas serão apagadas e a tela volta para a v{meta.versaoAtual}.</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+          <Btn label="Cancelar" onPress={() => setModal('')} />
+          <Btn label="Descartar" kind="danger" onPress={async () => { setModal(''); await descartar(); }} />
+        </View>
+      </Sheet>
+    </View>
+  );
+}
+
+const Resumo = ({ l, v }: { l: string; v: string }) => (
+  <View style={{ flexBasis: '45%', flexGrow: 1 }}><Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text><Text style={{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }}>{v}</Text></View>
+);
+
+const CORES = { laranja: ['#fbeee2', '#efc79f'], azul: ['#eef3f8', '#d3e0ec'], verde: ['#e9f5f2', '#bfe2d9'] } as const;
+function Faixa({ cor, texto, children }: { cor: keyof typeof CORES; texto: string; children?: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, backgroundColor: CORES[cor][0], borderColor: CORES[cor][1], borderWidth: 1, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 12 }}>
+      <Text style={[st.p, { fontSize: 13.5, flex: 1, minWidth: 220 }]}>{texto}</Text>
+      {children}
+    </View>
+  );
+}
+
+function NotaSheet({ open, titulo, texto, botao, placeholder, resumo, onClose, onConfirm }: {
+  open: boolean; titulo: string; texto: string; botao: string; placeholder: string; resumo?: React.ReactNode;
+  onClose: () => void; onConfirm: (nota: string) => Promise<void>;
+}) {
+  const [nota, setNota] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  return (
+    <Sheet open={open} onClose={onClose} title={titulo}>
+      <Text style={st.muted}>{texto}</Text>
+      {resumo}
+      <TextInput value={nota} onChangeText={setNota} multiline maxLength={600} placeholder={placeholder} placeholderTextColor="#98a3ad" style={[st.inp, { minHeight: 80, textAlignVertical: 'top' }]} />
+      {err ? <Text style={{ color: c.neg, fontFamily: font, fontSize: 13 }}>{err}</Text> : null}
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+        <Btn label="Cancelar" onPress={onClose} />
+        <Btn label={busy ? 'Salvando…' : botao} kind="pri" disabled={busy} onPress={async () => {
+          setBusy(true); setErr('');
+          try { await onConfirm(nota.trim()); setNota(''); onClose(); }
+          catch (e: any) { setErr(e?.code === 'permission-denied' ? 'Sem permissão para esta ação.' : e?.message || 'Não foi possível salvar. Tente de novo.'); }
+          setBusy(false);
+        }} />
+      </View>
+    </Sheet>
+  );
+}

@@ -8,10 +8,13 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 
 | Aba | Conteúdo |
 | --- | --- |
-| **Relatório** | O report final, com resumo dos indicadores ao lado. Toque em um parágrafo para ajustar a redação. Botões **Baixar PDF** e **Salvar no histórico**. |
-| **Dados** | Sete etapas: parâmetros, mercado, receita, clima, indústria, anomalia climática e fechamento. Cada etapa mostra o gráfico ao vivo. Na web, aceita colar colunas do Excel. |
+| **Relatórios** (página inicial) | **+ Novo relatório** (pede título, data, mês da receita realizada e a base de dados — por padrão, o último enviado). Lista **Em elaboração**, com quem criou e quem modificou por último, e **Enviados**, agrupados por mês, com indicadores e evolução do desvio. |
+| **Relatório › Relatório** | O report final com resumo ao lado. Toque num parágrafo para ajustar a redação. Botões **Baixar PDF**, **Salvar versão** e **Enviar** (enviar trava o relatório). |
+| **Relatório › Dados** | Sete etapas: parâmetros, mercado, receita, clima, indústria, anomalia climática e fechamento. Na web, aceita colar colunas do Excel. |
+| **Relatório › Versões** | Todas as versões salvas (v1, v2…), com autor, data, nota e indicadores. Ver, baixar PDF ou restaurar qualquer uma (restaurar cria uma versão nova). |
 | **Usuários** | Só para o master. Aprova ou recusa cadastros, bloqueia e reativa contas, define quem é master e convida pessoas por e-mail. |
-| **Histórico** | **Rascunhos em andamento** (compartilhados com a equipe: qualquer pessoa abre, continua e salva) e **Enviados**: envios salvos, agrupados por mês, com semana, indicadores, diferença em relação ao envio anterior e evolução do desvio. Ações: abrir, PDF, carregar nos dados, excluir. |
+
+Todos os membros editam qualquer relatório em elaboração. As alterações ficam numa área de trabalho pessoal (salva sozinha) até a pessoa clicar em **Salvar versão**. Se outra pessoa salvou uma versão nesse meio-tempo, o app avisa e a nova versão entra depois da dela, sem apagar nada.
 
 Os números que vêm preenchidos são **fictícios**, só para demonstração. Cálculos e textos automáticos ficam em `src/lib/model.ts`; gráficos em `src/lib/charts.ts`.
 
@@ -19,13 +22,13 @@ Os números que vêm preenchidos são **fictícios**, só para demonstração. C
 
 ```
 src/
-  app/             telas (Expo Router): _layout (login + abas), index (Relatório), dados, historico
+  app/             telas (Expo Router): _layout (login + abas), index (Relatórios), relatorio/[id]/ (relatório, dados, versões)
   components/      componentes visuais
   lib/
     model.ts       tipos, dados de exemplo, cálculos e textos
     charts.ts      gráficos em SVG (usados na tela e no PDF)
     reportHtml.ts  HTML do PDF
-    store.tsx      estado: usuário, rascunho (Firestore) e histórico
+    store.tsx      estado: usuário, relatórios, versões e área de trabalho
     firebase*.ts   inicialização do Firebase (web / nativo)
     googleAuth*.ts login Google (web / nativo)
     pdf*.ts        PDF (web: imprimir; nativo: compartilhar arquivo)
@@ -39,9 +42,10 @@ firebase.json      Firestore + Hosting
 | --- | --- |
 | `users/{uid}` | Perfil de cada conta: nome, e-mail, método de login, status (`pendente`, `ativo`, `bloqueado`) e perfil (`membro`, `master`). |
 | `invites/{email}` | Convites feitos pelo master. Quem tem convite entra ativo no primeiro login. |
-| `drafts/{uid}` | Rascunho de cada pessoa na aba Dados (salvo automaticamente). |
-| `rascunhos/{id}` | Rascunhos compartilhados: título, estado do report, quem criou e quem salvou por último. Ao salvar no histórico, o rascunho passa a `enviado`. |
-| `reports/{id}` | Envios salvos no histórico, com indicadores e o estado completo do report. |
+| `relatorios/{id}` | Cada relatório: título, status (`elaboracao`, `enviado`), data, indicadores, versão atual, quem criou, quem modificou por último e quem enviou. |
+| `relatorios/{id}/versoes/{n}` | Versões numeradas, com autor, data, nota e o estado completo. Nunca são alteradas nem apagadas. |
+| `drafts/{uid}` | Área de trabalho de cada pessoa: alterações ainda não salvas como versão (salva sozinha). |
+| `rascunhos/{id}`, `reports/{id}` | Coleções da versão anterior do app. Continuam visíveis na lista e podem ser convertidas em relatório. |
 
 Login por **Google** ou **e-mail e senha** (com confirmação do e-mail). Quem se cadastra fica pendente até o master aprovar na página Usuários. As regras em `firestore.rules` garantem isso no servidor: só contas com e-mail verificado e status `ativo` leem ou gravam dados, e só o master altera outros usuários.
 
