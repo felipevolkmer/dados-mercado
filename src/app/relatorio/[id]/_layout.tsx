@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Slot, router, useLocalSearchParams, usePathname } from 'expo-router';
-import { useApp } from '@/lib/store';
+import { STATUS_REL, useApp } from '@/lib/store';
 import { MF, fmtD } from '@/lib/model';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Sheet, Spinner, c, font, st } from '@/components/ui';
@@ -15,9 +15,9 @@ export default function RelatorioLayout() {
   const path = usePathname();
   const { width } = useWindowDimensions();
   const narrow = width < 760;
-  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, enviar, descartar, saving, isMaster, excluir } = useApp();
+  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, saving, pode, excluir } = useApp();
   const versao = v ? Number(v) : null;
-  const [modal, setModal] = useState<'' | 'salvar' | 'enviar' | 'descartar' | 'excluir'>('');
+  const [modal, setModal] = useState<'' | 'salvar' | 'aprovacao' | 'devolver' | 'aprovar' | 'descartar' | 'excluir'>('');
   const [excluindo, setExcluindo] = useState(false);
   const [msg, setMsg] = useState('');
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500); };
@@ -34,7 +34,12 @@ export default function RelatorioLayout() {
   const aba = path.endsWith('/dados') ? 'dados' : path.endsWith('/versoes') ? 'versoes' : 'relatorio';
   const go = (a: string) => router.replace({ pathname: a === 'relatorio' ? '/relatorio/[id]' : `/relatorio/[id]/${a}` as any, params: { id } });
   const outroSalvou = alterado && meta.versaoAtual > base;
-  const enviado = meta.status === 'enviado';
+  const enviado = meta.status === 'enviado', emAprovacao = meta.status === 'aprovacao';
+  const editavel = pode.editar(meta) && vendoVersao == null;
+  const sr = STATUS_REL[meta.status];
+  const conflito = (r: { ok: boolean; conflito?: { n: number; nome: string; em: string } }) => {
+    if (!r.ok && r.conflito) throw new Error(`${r.conflito.nome} salvou a v${r.conflito.n} ${quando(r.conflito.em)}. Abra a versão mais nova antes de continuar.`);
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -45,7 +50,7 @@ export default function RelatorioLayout() {
             <View style={{ flex: 1, minWidth: 260, gap: 4 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '600', color: c.ink }}>{meta.titulo}</Text>
-                <Tag fg={enviado ? c.pos : '#9a5b14'} bg={enviado ? '#e3f3f0' : '#fbeee2'}>{enviado ? 'Enviado' : 'Em elaboração'}</Tag>
+                <Tag fg={sr.fg} bg={sr.bg}>{sr.l}</Tag>
                 <Tag fg={c.navy} bg="#e8eef4">v{vendoVersao ?? meta.versaoAtual}</Tag>
               </View>
               <Text style={[st.muted, { fontSize: 13 }]}>
@@ -53,14 +58,16 @@ export default function RelatorioLayout() {
               </Text>
               <Text style={[st.muted, { fontSize: 12.5 }]}>
                 Criado por {quemFoi(meta.createdBy, user?.uid)} {quando(meta.createdAt)} · Última modificação por {quemFoi(meta.updatedBy, user?.uid)} {quando(meta.updatedAt)}
-                {enviado ? ` · Enviado por ${quemFoi(meta.enviadoBy, user?.uid)} ${quando(meta.enviadoAt)}` : ''}
+                {enviado ? ` · Aprovado e enviado por ${quemFoi(meta.enviadoBy, user?.uid)} ${quando(meta.enviadoAt)}` : ''}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: '100%' }}>
               <Btn label="Baixar PDF" onPress={() => exportPdf(S).catch(e => flash(e?.message || 'Não foi possível gerar o PDF.'))} />
-              {!somenteLeitura ? <Btn label="Salvar versão" kind={alterado ? 'pri' : 'sec'} disabled={!alterado} onPress={() => setModal('salvar')} /> : null}
-              {!somenteLeitura ? <Btn label="Enviar" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('enviar')} /> : null}
-              {isMaster && !enviado ? <Btn label="Excluir" kind="danger" onPress={() => setModal('excluir')} /> : null}
+              {editavel ? <Btn label="Salvar versão" kind={alterado ? 'pri' : 'sec'} disabled={!alterado} onPress={() => setModal('salvar')} /> : null}
+              {editavel && meta.status === 'rascunho' ? <Btn label="Enviar para aprovação" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('aprovacao')} /> : null}
+              {vendoVersao == null && emAprovacao && (pode.aprovar || pode.editar(meta)) ? <Btn label={pode.aprovar ? 'Devolver' : 'Voltar para rascunho'} onPress={() => setModal('devolver')} /> : null}
+              {vendoVersao == null && emAprovacao && pode.aprovar ? <Btn label="Aprovar e enviar" kind="pri" onPress={() => setModal('aprovar')} /> : null}
+              {pode.excluir(meta) ? <Btn label="Excluir" kind="danger" onPress={() => setModal('excluir')} /> : null}
             </View>
           </View>
 
@@ -69,7 +76,7 @@ export default function RelatorioLayout() {
               <Btn small label={`Voltar para a v${meta.versaoAtual}`} kind="pri" onPress={() => router.replace({ pathname: '/relatorio/[id]', params: { id } })} />
             </Faixa>
           ) : enviado ? (
-            <Faixa cor="verde" texto="Este relatório foi enviado e está travado. Para o próximo, use “Novo relatório” na página inicial, partindo deste." />
+            <Faixa cor="verde" texto="Este relatório foi aprovado e enviado, e está travado. Para o próximo, use “Novo relatório” na página inicial." />
           ) : alterado ? (
             <Faixa cor="laranja" texto={outroSalvou
               ? `${quemFoi(meta.updatedBy, user?.uid)} salvou a v${meta.versaoAtual} depois que você começou a editar a v${base}. Ao salvar, suas alterações viram a v${meta.versaoAtual + 1}; a versão anterior continua no histórico.`
@@ -77,6 +84,10 @@ export default function RelatorioLayout() {
               <Btn small label="Descartar" onPress={() => setModal('descartar')} />
               <Btn small kind="pri" label="Salvar versão" onPress={() => setModal('salvar')} />
             </Faixa>
+          ) : emAprovacao ? (
+            <Faixa cor="roxo" texto={`Aguardando aprovação${pode.aprovar ? '. Revise o relatório e use “Aprovar e enviar” ou “Devolver”.' : '. Um aprovador vai revisar e enviar.'}${meta.nota ? ` Observação: ${meta.nota}` : ''}`} />
+          ) : !pode.editar(meta) ? (
+            <Faixa cor="azul" texto="Somente leitura: editores alteram apenas os relatórios que criaram." />
           ) : null}
           {msg ? <Text style={[st.muted, { color: c.pos }]}>{msg}</Text> : null}
 
@@ -96,18 +107,24 @@ export default function RelatorioLayout() {
         placeholder="O que mudou? (opcional) Ex.: atualizei a receita de outubro"
         onClose={() => setModal('')}
         onConfirm={async nota => { const r = await salvarVersao(nota, true); if (r.ok) flash(`Versão v${r.n} salva.`); }} />
-      <NotaSheet open={modal === 'enviar'} titulo="Enviar relatório" botao="Enviar e travar"
-        texto={`Registra o relatório como enviado${alterado ? ', salvando antes suas alterações como nova versão' : ''}. Depois de enviado ele fica travado; para o próximo, crie um novo relatório a partir deste.`}
+      <NotaSheet open={modal === 'aprovacao'} titulo="Enviar para aprovação" botao="Enviar para aprovação"
+        texto={`Um aprovador revisa e envia o relatório${alterado ? '. Suas alterações são salvas antes, como nova versão' : ''}. Enquanto aguarda, você ainda pode ajustá-lo.`}
+        placeholder="Observação para o aprovador (opcional)"
+        onClose={() => setModal('')}
+        onConfirm={async nota => { conflito(await pedirAprovacao(nota)); flash('Enviado para aprovação.'); }} />
+      <NotaSheet open={modal === 'devolver'} titulo={pode.aprovar ? 'Devolver para ajustes' : 'Voltar para rascunho'} botao={pode.aprovar ? 'Devolver' : 'Voltar para rascunho'}
+        texto="O relatório volta para rascunho. A observação fica registrada no histórico de versões."
+        placeholder="O que precisa ser ajustado? (opcional)"
+        onClose={() => setModal('')}
+        onConfirm={async nota => { conflito(await devolver(nota)); flash('Relatório voltou para rascunho.'); }} />
+      <NotaSheet open={modal === 'aprovar'} titulo="Aprovar e enviar" botao="Aprovar e enviar"
+        texto={`O relatório fica disponível para todos, inclusive visualizadores, e é travado${alterado ? '. Suas alterações são salvas antes, como nova versão' : ''}.`}
         placeholder="Observação (opcional) Ex.: enviado à Diretoria após a reunião semanal"
         onClose={() => setModal('')}
         resumo={<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, padding: 12, backgroundColor: c.surf2, borderRadius: 10 }}>
           <Resumo l="Data do report" v={fmtD(S.cfg.data)} /><Resumo l="Período" v={`até ${MF[S.cfg.ref - 1]}/${S.cfg.ano}`} />
         </View>}
-        onConfirm={async nota => {
-          const r = await enviar(nota);
-          if (!r.ok) throw new Error(`${r.conflito.nome} salvou a v${r.conflito.n} ${quando(r.conflito.em)}. Abra a versão mais nova antes de enviar.`);
-          flash('Relatório enviado.');
-        }} />
+        onConfirm={async nota => { conflito(await aprovar(nota)); flash('Relatório aprovado e enviado.'); }} />
       <Sheet open={modal === 'excluir'} onClose={() => !excluindo && setModal('')} title="Excluir relatório?">
         <Text style={st.muted}>“{meta.titulo}” e suas {meta.versaoAtual} {meta.versaoAtual === 1 ? 'versão' : 'versões'} deixam de aparecer para toda a equipe. Não dá para desfazer.</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
@@ -138,7 +155,8 @@ const Resumo = ({ l, v }: { l: string; v: string }) => (
   <View style={{ flexBasis: '45%', flexGrow: 1 }}><Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text><Text style={{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }}>{v}</Text></View>
 );
 
-const CORES = { laranja: ['#fbeee2', '#efc79f'], azul: ['#eef3f8', '#d3e0ec'], verde: ['#e9f5f2', '#bfe2d9'] } as const;
+const CORES = {
+  roxo: ['#f3effc', '#d9cdf3'], laranja: ['#fbeee2', '#efc79f'], azul: ['#eef3f8', '#d3e0ec'], verde: ['#e9f5f2', '#bfe2d9'] } as const;
 function Faixa({ cor, texto, children }: { cor: keyof typeof CORES; texto: string; children?: React.ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, backgroundColor: CORES[cor][0], borderColor: CORES[cor][1], borderWidth: 1, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 12 }}>

@@ -1,40 +1,49 @@
-// Página inicial: relatórios em elaboração e enviados, com o botão "Novo relatório".
+// Página inicial: modelos de relatório (cards) e todos os relatórios numa tabela com filtros.
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { Relatorio, useApp } from '@/lib/store';
-import { MF, MS, ReportState, emptyState, fmtD, mm, nf, pc, pcs, sg } from '@/lib/model';
-import { gerarPlanilha, lerPlanilha } from '@/lib/planilha';
+import { Relatorio, STATUS_REL, StatusRel, useApp } from '@/lib/store';
+import { MS, ReportState, fmtD, pc } from '@/lib/model';
+import { MODELOS, Modelo, modeloDe } from '@/modelos';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
 import { exportPdf } from '@/lib/pdf';
-import { Btn, Card, Center, DateField, Sheet, Spinner, c, font, st, tone } from '@/components/ui';
-import { Tag, quando } from '@/components/Meta';
+import { Btn, Card, Center, DateField, Sheet, Spinner, c, font, st } from '@/components/ui';
+import { Avatar, Tag, quando } from '@/components/Meta';
 
-const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const pDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
-const isoWeek = (dt: Date) => { const d = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate())); const k = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() + 4 - k); const y0 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); return Math.ceil(((+d - +y0) / 864e5 + 1) / 7); };
-const dias = (a: string, b: string) => { const x = pDate(a), y = pDate(b); return x && y ? Math.round((+x - +y) / 864e5) : 0; };
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const POR_PAGINA = 10;
+type Filtro = 'todos' | StatusRel;
 
 export default function Relatorios() {
-  const { relatorios, listaPronta, user, isMaster, pendente, criar, excluir, estadoDe } = useApp();
+  const { relatorios, listaPronta, user, pode, pendente, criar, excluir, estadoDe } = useApp();
   const { width } = useWindowDimensions();
-  const narrow = width < 720;
-  const [novo, setNovo] = useState<{ base?: string } | null>(null);
+  const narrow = width < 900;
+  const [novo, setNovo] = useState<{ modelo: string } | null>(null);
   const [confirmar, setConfirmar] = useState<Relatorio | null>(null);
   const [armed, setArmed] = useState('');
   const [q, setQ] = useState('');
+  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const [modelo, setModelo] = useState('');
+  const [meus, setMeus] = useState(false);
+  const [pagina, setPagina] = useState(0);
   const [erro, setErro] = useState('');
 
-  const elaboracao = relatorios.filter(r => r.status === 'elaboracao').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const enviados = useMemo(() => relatorios.filter(r => r.status === 'enviado').sort((a, b) => (b.dataReport + b.enviadoAt).localeCompare(a.dataReport + a.enviadoAt)), [relatorios]);
+  const ordenados = useMemo(() => [...relatorios].sort((a, b) => (b.updatedAt || b.enviadoAt).localeCompare(a.updatedAt || a.enviadoAt)), [relatorios]);
   const ql = q.trim().toLowerCase();
-  const lista = enviados.filter(r => !ql || `${r.titulo} ${r.nota} ${fmtD(r.dataReport)} ${MF[r.ref - 1] || ''} ${r.enviadoBy.name}`.toLowerCase().includes(ql));
+  const base = ordenados.filter(r => (!modelo || r.modelo === modelo) && (!meus || r.createdBy.uid === user?.uid)
+    && (!ql || `${r.titulo} ${r.nota} ${fmtD(r.dataReport)} ${r.createdBy.name} ${r.updatedBy.name} ${modeloDe(r.modelo).nome}`.toLowerCase().includes(ql)));
+  const conta = (f: Filtro) => base.filter(r => f === 'todos' || r.status === f).length;
+  const lista = base.filter(r => filtro === 'todos' || r.status === filtro);
+  const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
+  const pg = Math.min(pagina, paginas - 1);
+  const visiveis = lista.slice(pg * POR_PAGINA, pg * POR_PAGINA + POR_PAGINA);
   const pend = pendente ? relatorios.find(r => r.id === pendente) : undefined;
+  const aguardando = pode.aprovar ? relatorios.filter(r => r.status === 'aprovacao').length : 0;
 
   if (!listaPronta) return <Center><Spinner /></Center>;
 
-  const quem = (a: { uid: string; name: string }) => (a.uid && a.uid === user?.uid ? 'você' : a.name || 'alguém');
+  const quem = (a: { uid: string; name: string }) => (a.uid && a.uid === user?.uid ? 'Você' : a.name || 'Alguém');
+  const mudar = (fn: () => void) => { fn(); setPagina(0); };
   const abrir = async (r: Relatorio) => {
     setErro('');
     if (r.origem === 'rascunho-antigo') {
@@ -42,126 +51,128 @@ export default function Relatorios() {
       catch { setErro('Não foi possível converter o rascunho.'); }
       return;
     }
-    if (pendente && pendente !== r.id) { setConfirmar(r); return; }
+    if (pendente && pendente !== r.id && pode.editar(relatorios.find(x => x.id === pendente) || null)) { setConfirmar(r); return; }
     router.push({ pathname: '/relatorio/[id]', params: { id: r.id } });
   };
+  const pdf = async (r: Relatorio) => { try { await exportPdf(await estadoDe(r)); } catch (e: any) { setErro(e?.message || 'Não foi possível gerar o PDF.'); } };
+  const apagar = (r: Relatorio) => {
+    if (armed === r.id) { setArmed(''); excluir(r.id).catch(() => setErro('Não foi possível excluir.')); }
+    else { setArmed(r.id); setTimeout(() => setArmed(a => (a === r.id ? '' : a)), 4000); }
+  };
 
-  const linhasEnviados: React.ReactNode[] = [];
-  let mesAtual = '';
-  lista.forEach((r, i) => {
-    const d = pDate(r.dataReport) || new Date(r.enviadoAt), mk = `${d.getFullYear()}-${d.getMonth()}`;
-    if (mk !== mesAtual) {
-      const qtd = lista.filter(x => { const dd = pDate(x.dataReport); return dd && dd.getFullYear() === d.getFullYear() && dd.getMonth() === d.getMonth(); }).length;
-      linhasEnviados.push(<View key={'m' + mk} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 22, paddingLeft: 4 }}>
-        <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink, textTransform: 'capitalize' }}>{MF[d.getMonth()]} {d.getFullYear()}</Text>
-        <Text style={st.muted}>{qtd} {qtd > 1 ? 'envios' : 'envio'}</Text>
-      </View>);
-      mesAtual = mk;
-    } else {
-      const g = dias(lista[i - 1].dataReport, r.dataReport);
-      if (g > 10) linhasEnviados.push(<View key={'g' + r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={{ flex: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: c.line }} /><Text style={[st.muted, { fontSize: 12 }]}>{g} dias entre envios</Text><View style={{ flex: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: c.line }} />
-      </View>);
-    }
-    const anterior = lista.slice(i + 1).find(x => x.kpi.desv != null), dd = anterior && r.kpi.desv != null ? r.kpi.desv - (anterior.kpi.desv as number) : null;
-    linhasEnviados.push(
-      <Card key={r.id} style={{ padding: 16, flexDirection: narrow ? 'column' : 'row', gap: 16, alignItems: narrow ? 'stretch' : 'center', marginTop: 10 }}>
-        <View style={{ flexDirection: 'row', gap: 16, flex: 1, alignItems: 'center' }}>
-          <View style={{ width: narrow ? 64 : 76, alignItems: 'center', borderRightWidth: 1, borderColor: c.line, paddingRight: 12 }}>
-            <Text style={{ fontFamily: font, fontSize: narrow ? 24 : 30, fontWeight: '600', color: c.ink }}>{String(d.getDate()).padStart(2, '0')}</Text>
-            <Text style={[st.muted, { fontSize: 12, textTransform: 'capitalize' }]}>{WD[d.getDay()]}</Text>
-            <Text numberOfLines={1} style={{ marginTop: 5, fontFamily: font, fontSize: 11, fontWeight: '600', color: c.navy, backgroundColor: '#e8eef4', borderRadius: 99, paddingHorizontal: 6, overflow: 'hidden' }}>sem {isoWeek(d)}</Text>
-          </View>
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-              <Text style={{ fontFamily: font, fontSize: 15.5, fontWeight: '600', color: c.ink }}>{r.titulo}</Text>
-              {r.origem === 'relatorio' ? <Tag fg={c.navy} bg="#e8eef4">v{r.versaoAtual}</Tag> : <Tag fg={c.mute} bg={c.surf2}>formato antigo</Tag>}
-            </View>
-            {r.nota ? <Text style={st.muted}>{r.nota}</Text> : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 3 }}>
-              <Text style={st.muted}>Até <Text style={{ color: c.ink, fontWeight: '600' }}>{MS[r.ref - 1]}/{r.ano}</Text></Text>
-              <Text style={st.muted}>Assertividade <Text style={{ color: c.ink, fontWeight: '600' }}>{r.kpi.acc != null ? pc(r.kpi.acc) : '–'}</Text></Text>
-              <Text style={st.muted}>Desvio <Text style={[{ fontWeight: '600' }, tone(r.kpi.desv)]}>{r.kpi.desv != null ? mm(r.kpi.desv) : '–'}</Text></Text>
-              <Text style={st.muted}>Mercado {r.ano} <Text style={{ color: c.ink, fontWeight: '600' }}>{r.kpi.merc != null ? nf(r.kpi.merc, 0) : '–'}</Text>{r.kpi.mercG != null ? ` (${pcs(r.kpi.mercG, 2)})` : ''}</Text>
-              {dd != null && Math.abs(dd) >= 0.5 ? <Text style={st.muted}>vs anterior <Text style={[{ fontWeight: '600' }, tone(dd)]}>{sg(dd)}{nf(Math.abs(dd), 0)} MM</Text></Text> : null}
-            </View>
-            <Text style={[st.muted, { fontSize: 12 }]}>Enviado por {quem(r.enviadoBy)} {quando(r.enviadoAt)}{r.origem === 'relatorio' ? ` · criado por ${quem(r.createdBy)} ${quando(r.createdAt)}` : ''}</Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: narrow ? 'flex-start' : 'flex-end' }}>
-          {r.origem === 'relatorio' ? <Btn small kind="pri" label="Abrir" onPress={() => abrir(r)} /> : null}
-          <Btn small label="PDF" onPress={async () => { try { await exportPdf(await estadoDe(r)); } catch {} }} />
-        </View>
-      </Card>,
-    );
-  });
+  const acoes = (r: Relatorio) => (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: narrow ? 'flex-start' : 'flex-end' }}>
+      {r.origem === 'envio-antigo' ? null : <Btn small kind={pode.editar(r) ? 'pri' : 'sec'} label={r.origem === 'rascunho-antigo' ? 'Converter' : pode.editar(r) ? 'Editar' : 'Abrir'} onPress={() => abrir(r)} />}
+      {r.origem !== 'rascunho-antigo' ? <Btn small label="PDF" onPress={() => pdf(r)} /> : null}
+      {pode.excluir(r) ? <Btn small kind={armed === r.id ? 'danger' : 'ghost'} label={armed === r.id ? 'Confirmar' : 'Excluir'} onPress={() => apagar(r)} /> : null}
+    </View>
+  );
+  const status = (r: Relatorio) => {
+    const x = STATUS_REL[r.status];
+    return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}><Tag fg={x.fg} bg={x.bg}>{x.l}</Tag>{pendente === r.id ? <Tag fg="#fff" bg={c.acc}>não salvo</Tag> : null}</View>;
+  };
+  const nome = (r: Relatorio) => (
+    <View style={{ gap: 2, flexShrink: 1 }}>
+      <Text numberOfLines={2} style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{r.titulo}</Text>
+      <Text style={[st.muted, { fontSize: 12.5 }]}>{modeloDe(r.modelo).nome}{r.origem === 'relatorio' ? ` · v${r.versaoAtual}` : ' · formato antigo'} · até {MS[r.ref - 1]}/{r.ano}{r.kpi.acc != null ? ` · assertividade ${pc(r.kpi.acc)}` : ''}</Text>
+    </View>
+  );
+  const pessoa = (a: { uid: string; name: string }, sub?: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
+      <Avatar nome={a.name} />
+      <View style={{ flexShrink: 1 }}>
+        <Text numberOfLines={1} style={{ fontFamily: font, fontSize: 13.5, color: c.ink }}>{quem(a)}</Text>
+        {sub ? <Text numberOfLines={1} style={[st.muted, { fontSize: 12 }]}>{sub}</Text> : null}
+      </View>
+    </View>
+  );
+  const COL = { nome: 3, status: 1.2, autor: 1.6, mod: 1.8, data: 1 };
+  const LARG_ACOES = 236;
 
   return (
     <ScrollView contentContainerStyle={{ padding: narrow ? 14 : 28, paddingBottom: 72, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
-      <View style={{ width: '100%', maxWidth: 1040, gap: 14 }}>
+      <View style={{ width: '100%', maxWidth: 1180, gap: 16 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ gap: 4, flexShrink: 1 }}>
             <Text style={[st.h2, { fontSize: 28 }]}>Relatórios</Text>
-            <Text style={st.muted}>Relatórios em elaboração pela equipe e os já enviados, com todas as versões salvas.</Text>
+            <Text style={st.muted}>{pode.criar ? 'Modelos disponíveis e todos os relatórios da equipe, do rascunho ao envio.' : 'Relatórios aprovados e enviados.'}</Text>
           </View>
-          <Btn kind="pri" label="+ Novo relatório" onPress={() => setNovo({})} style={{ minHeight: 44, paddingHorizontal: 18 }} />
+          {pode.criar ? <Btn kind="pri" label="+ Novo relatório" onPress={() => setNovo({ modelo: modelo || MODELOS[0].id })} style={{ minHeight: 44, paddingHorizontal: 18 }} /> : null}
         </View>
 
-        {pend ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, backgroundColor: '#fbeee2', borderColor: '#efc79f', borderWidth: 1, borderRadius: 10, padding: 12 }}>
-            <Text style={[st.p, { fontSize: 14, flex: 1, minWidth: 220 }]}>Você tem alterações ainda não salvas em <Text style={{ fontWeight: '700' }}>“{pend.titulo}”</Text>.</Text>
-            <Btn small kind="pri" label="Continuar editando" onPress={() => router.push({ pathname: '/relatorio/[id]', params: { id: pend.id } })} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
+          {MODELOS.map(m => <CardModelo key={m.id} m={m} on={modelo === m.id} rels={relatorios.filter(r => r.modelo === m.id)} onPress={() => mudar(() => setModelo(modelo === m.id ? '' : m.id))} onNovo={pode.criar ? () => setNovo({ modelo: m.id }) : undefined} />)}
+          <View style={{ flexBasis: 240, flexGrow: 1, maxWidth: narrow ? undefined : 280, minHeight: narrow ? 0 : 190, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#c5ced8', borderRadius: 12, alignItems: 'center', justifyContent: 'center', padding: 18, gap: 6 }}>
+            <Text style={{ fontFamily: font, fontSize: 26, color: '#9aa6b2' }}>+</Text>
+            <Text style={{ fontFamily: font, fontWeight: '600', color: c.mute }}>Novos modelos</Text>
+            <Text style={[st.muted, { fontSize: 12.5, textAlign: 'center' }]}>Os próximos tipos de relatório vão aparecer aqui.</Text>
           </View>
+        </View>
+
+        {pend && pode.editar(pend) ? (
+          <Faixa cor={['#fbeee2', '#efc79f']} texto={<>Você tem alterações ainda não salvas em <Text style={{ fontWeight: '700' }}>“{pend.titulo}”</Text>.</>}>
+            <Btn small kind="pri" label="Continuar editando" onPress={() => router.push({ pathname: '/relatorio/[id]', params: { id: pend.id } })} />
+          </Faixa>
+        ) : null}
+        {aguardando ? (
+          <Faixa cor={['#f3effc', '#d9cdf3']} texto={<>{aguardando === 1 ? '1 relatório aguarda' : `${aguardando} relatórios aguardam`} a sua aprovação.</>}>
+            <Btn small kind="pri" label="Ver" onPress={() => mudar(() => setFiltro('aprovacao'))} />
+          </Faixa>
         ) : null}
         {erro ? <Text style={{ color: c.neg, fontFamily: font }}>{erro}</Text> : null}
 
-        <Text style={{ fontFamily: font, fontSize: 18, fontWeight: '600', color: c.ink, marginTop: 6 }}>Em elaboração <Text style={st.muted}>({elaboracao.length})</Text></Text>
-        {elaboracao.length ? elaboracao.map(r => (
-          <Card key={r.id} style={[{ padding: 16, flexDirection: narrow ? 'column' : 'row', gap: 14, alignItems: narrow ? 'stretch' : 'center' }, pendente === r.id ? { borderColor: c.acc } : {}]}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }}>{r.titulo}</Text>
-                <Tag fg="#9a5b14" bg="#fbeee2">Em elaboração</Tag>
-                {r.origem === 'relatorio' ? <Tag fg={c.navy} bg="#e8eef4">v{r.versaoAtual}</Tag> : <Tag fg={c.mute} bg={c.surf2}>rascunho antigo</Tag>}
-                {pendente === r.id ? <Tag fg="#fff" bg={c.acc}>suas alterações não salvas</Tag> : null}
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 3 }}>
-                <Text style={st.muted}>Report de <Text style={{ color: c.ink, fontWeight: '600' }}>{fmtD(r.dataReport)}</Text></Text>
-                <Text style={st.muted}>Até <Text style={{ color: c.ink, fontWeight: '600' }}>{MS[r.ref - 1]}/{r.ano}</Text></Text>
-                <Text style={st.muted}>Assertividade <Text style={{ color: c.ink, fontWeight: '600' }}>{r.kpi.acc != null ? pc(r.kpi.acc) : '–'}</Text></Text>
-                <Text style={st.muted}>Desvio <Text style={[{ fontWeight: '600' }, tone(r.kpi.desv)]}>{r.kpi.desv != null ? mm(r.kpi.desv) : '–'}</Text></Text>
-              </View>
-              <Text style={[st.muted, { fontSize: 12 }]}>Criado por {quem(r.createdBy)} {quando(r.createdAt)} · Última modificação por {quem(r.updatedBy)} {quando(r.updatedAt)}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <Btn small kind="pri" label={r.origem === 'rascunho-antigo' ? 'Converter e abrir' : 'Abrir'} onPress={() => abrir(r)} />
-              {isMaster && r.origem === 'relatorio' ? <Btn small kind={armed === r.id ? 'danger' : 'sec'} label={armed === r.id ? 'Confirmar exclusão' : 'Excluir'} onPress={() => {
-                if (armed === r.id) { setArmed(''); excluir(r.id).catch(() => setErro('Não foi possível excluir.')); } else { setArmed(r.id); setTimeout(() => setArmed(a => (a === r.id ? '' : a)), 4000); }
-              }} /> : null}
-            </View>
-          </Card>
-        )) : (
-          <Card style={{ padding: 28, alignItems: 'center', gap: 6 }}>
-            <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }}>Nenhum relatório em elaboração</Text>
-            <Text style={[st.muted, { textAlign: 'center' }]}>Use “Novo relatório” para começar o próximo, já com os dados do último enviado.</Text>
-          </Card>
-        )}
+        <Card style={{ overflow: 'hidden' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: 14, borderBottomWidth: 1, borderColor: c.line }}>
+            {pode.criar ? (['todos', 'rascunho', 'aprovacao', 'enviado'] as Filtro[]).map(k => (
+              <Chip key={k} on={filtro === k} onPress={() => mudar(() => setFiltro(k))} label={`${k === 'todos' ? 'Todos' : k === 'enviado' ? 'Enviados' : STATUS_REL[k].l} (${conta(k)})`} />
+            )) : <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Enviados ({conta('todos')})</Text>}
+            {pode.criar ? <Chip on={meus} onPress={() => mudar(() => setMeus(!meus))} label="Criados por mim" /> : null}
+            {modelo ? <Chip on onPress={() => mudar(() => setModelo(''))} label={`${modeloDe(modelo).nome} ✕`} /> : null}
+            <TextInput value={q} onChangeText={t => mudar(() => setQ(t))} placeholder="Buscar por título, data ou pessoa" placeholderTextColor="#98a3ad" style={[st.inp, { flexGrow: 1, minWidth: 200, maxWidth: narrow ? undefined : 300, marginLeft: narrow ? 0 : 'auto' } as any]} />
+          </View>
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 14 }}>
-          <Text style={{ fontFamily: font, fontSize: 18, fontWeight: '600', color: c.ink }}>Enviados <Text style={st.muted}>({enviados.length})</Text></Text>
-          {enviados.length ? <TextInput value={q} onChangeText={setQ} placeholder="Buscar por data, mês ou observação" placeholderTextColor="#98a3ad" style={[st.inp, { width: narrow ? '100%' : 280 } as any]} /> : null}
-        </View>
-        {enviados.length ? (
-          <>
-            {linhasEnviados}
-            {!lista.length ? <Text style={[st.muted, { textAlign: 'center', padding: 20 }]}>Nenhum envio encontrado para essa busca.</Text> : null}
-          </>
-        ) : (
-          <Card style={{ padding: 28, alignItems: 'center' }}><Text style={st.muted}>Nenhum relatório enviado ainda.</Text></Card>
-        )}
+          {!narrow && visiveis.length ? (
+            <View style={{ flexDirection: 'row', gap: 14, paddingHorizontal: 18, paddingVertical: 11, borderBottomWidth: 1.5, borderColor: c.navy, backgroundColor: c.surf2 }}>
+              <Th f={COL.nome}>Relatório</Th><Th f={COL.status}>Status</Th><Th f={COL.autor}>Criado por</Th><Th f={COL.mod}>Última modificação</Th><Th f={COL.data}>Data</Th><View style={{ width: LARG_ACOES }} />
+            </View>
+          ) : null}
+
+          {visiveis.map((r, i) => narrow ? (
+            <View key={r.id} style={{ padding: 14, gap: 10, borderTopWidth: i ? 1 : 0, borderColor: c.line, backgroundColor: pendente === r.id ? '#fffaf4' : undefined }}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}><View style={{ flex: 1 }}>{nome(r)}</View><Text style={[st.muted, { fontSize: 12.5 }]}>{fmtD(r.dataReport)}</Text></View>
+              {status(r)}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>{pessoa(r.createdBy, 'criou')}{pessoa(r.updatedBy, `modificou ${quando(r.updatedAt)}`)}</View>
+              {acoes(r)}
+            </View>
+          ) : (
+            <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderColor: c.line, backgroundColor: pendente === r.id ? '#fffaf4' : undefined }}>
+              <View style={{ flex: COL.nome }}>{nome(r)}</View>
+              <View style={{ flex: COL.status }}>{status(r)}</View>
+              <View style={{ flex: COL.autor }}>{pessoa(r.createdBy, quando(r.createdAt).replace(/^em /, ''))}</View>
+              <View style={{ flex: COL.mod }}>{pessoa(r.updatedBy, quando(r.updatedAt).replace(/^em /, ''))}</View>
+              <Text style={{ flex: COL.data, fontFamily: font, fontSize: 13.5, color: c.ink, fontVariant: ['tabular-nums'] }}>{fmtD(r.dataReport)}</Text>
+              <View style={{ width: LARG_ACOES }}>{acoes(r)}</View>
+            </View>
+          ))}
+          {!visiveis.length ? (
+            <View style={{ padding: 32, alignItems: 'center', gap: 6 }}>
+              <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }}>{relatorios.length ? 'Nenhum relatório com esses filtros' : pode.criar ? 'Nenhum relatório ainda' : 'Nenhum relatório enviado ainda'}</Text>
+              {pode.criar && !relatorios.length ? <Text style={st.muted}>Use “Novo relatório” para começar.</Text> : null}
+            </View>
+          ) : null}
+
+          {paginas > 1 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, padding: 14, borderTopWidth: 1, borderColor: c.line }}>
+              <Pg label="‹" disabled={pg === 0} onPress={() => setPagina(pg - 1)} />
+              {Array.from({ length: paginas }, (_, k) => k).filter(k => paginas <= 7 || Math.abs(k - pg) <= 2 || k === 0 || k === paginas - 1).map(k => <Pg key={k} label={String(k + 1)} on={k === pg} onPress={() => setPagina(k)} />)}
+              <Pg label="›" disabled={pg >= paginas - 1} onPress={() => setPagina(pg + 1)} />
+              <Text style={[st.muted, { fontSize: 12.5, marginLeft: 8 }]}>{lista.length} relatórios</Text>
+            </View>
+          ) : null}
+        </Card>
       </View>
 
-      <NovoRelatorio aberto={!!novo} baseInicial={novo?.base} onClose={() => setNovo(null)} />
+      {novo ? <NovoRelatorio aberto modeloId={novo.modelo} onClose={() => setNovo(null)} /> : null}
       <Sheet open={!!confirmar} onClose={() => setConfirmar(null)} title="Você tem alterações não salvas">
         <Text style={st.muted}>Há alterações suas ainda não salvas em “{pend?.titulo}”. Ao abrir “{confirmar?.titulo}”, elas serão descartadas.</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
@@ -170,6 +181,64 @@ export default function Relatorios() {
         </View>
       </Sheet>
     </ScrollView>
+  );
+}
+
+const Th = ({ f, children }: { f: number; children: string }) => <Text style={{ flex: f, fontFamily: font, fontSize: 11.5, fontWeight: '700', letterSpacing: 0.4, color: c.mute, textTransform: 'uppercase' }}>{children}</Text>;
+
+function Faixa({ cor, texto, children }: { cor: [string, string]; texto: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, backgroundColor: cor[0], borderColor: cor[1], borderWidth: 1, borderRadius: 10, padding: 12 }}>
+      <Text style={[st.p, { fontSize: 14, flex: 1, minWidth: 220 }]}>{texto}</Text>
+      {children}
+    </View>
+  );
+}
+
+function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={[{ paddingHorizontal: 12, minHeight: 36, justifyContent: 'center', borderRadius: 99, borderWidth: 1, borderColor: c.line, backgroundColor: c.surf }, on && { backgroundColor: c.navy, borderColor: c.navy }]}>
+      <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13, color: on ? '#fff' : c.ink }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Pg({ label, on, disabled, onPress }: { label: string; on?: boolean; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={[{ minWidth: 34, height: 34, borderRadius: 7, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surf }, on && { backgroundColor: c.navy, borderColor: c.navy }, disabled && { opacity: 0.4 }]}>
+      <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13, color: on ? '#fff' : c.ink }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Card de um modelo: miniatura do relatório, nome, quantos relatórios e o último envio. */
+function CardModelo({ m, on, rels, onPress, onNovo }: { m: Modelo; on: boolean; rels: Relatorio[]; onPress: () => void; onNovo?: () => void }) {
+  const ult = rels.filter(r => r.status === 'enviado').sort((a, b) => b.dataReport.localeCompare(a.dataReport))[0];
+  return (
+    <Pressable onPress={onPress} style={[st.card, { flexBasis: 240, flexGrow: 1, maxWidth: 360, overflow: 'hidden' }, on && { borderColor: c.navy, borderWidth: 1.5 }]}>
+      <View style={{ height: 112, backgroundColor: c.surf2, alignItems: 'center', justifyContent: 'flex-end', paddingTop: 12, borderBottomWidth: 1, borderColor: c.line }}>
+        <View style={{ width: '78%', height: 100, backgroundColor: '#fff', borderWidth: 1, borderColor: c.line, borderBottomWidth: 0, borderTopLeftRadius: 4, borderTopRightRadius: 4, padding: 8, gap: 4 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ width: 22, height: 8, borderRadius: 4, backgroundColor: '#f2a516' }} />
+            <View style={{ width: 34, height: 4, backgroundColor: '#c9d2dc' }} />
+          </View>
+          <View style={{ height: 1, backgroundColor: '#f2a516' }} />
+          <View style={{ width: '55%', height: 5, backgroundColor: m.cor, alignSelf: 'center', marginTop: 2 }} />
+          {[0, 1].map(k => <View key={k} style={{ height: 3, backgroundColor: '#dde3e9', width: k ? '80%' : '100%' }} />)}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 26, marginTop: 2 }}>
+            {[12, 16, 20, 11, 15, 22, 13, 17, 24].map((h, k) => <View key={k} style={{ flex: 1, height: h, backgroundColor: k % 3 === 2 ? '#2f7ed8' : k % 3 === 1 ? '#aaaaaa' : '#f28c28', borderTopLeftRadius: 1, borderTopRightRadius: 1 }} />)}
+          </View>
+        </View>
+      </View>
+      <View style={{ padding: 14, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={{ fontFamily: font, fontSize: 15.5, fontWeight: '600', color: c.ink }}>{m.nome}</Text>
+          {onNovo ? <Pressable onPress={onNovo} hitSlop={8} accessibilityLabel={`Novo ${m.nome}`}><Text style={{ fontFamily: font, fontWeight: '700', fontSize: 13, color: c.navy }}>+ Novo</Text></Pressable> : null}
+        </View>
+        <Text numberOfLines={2} style={[st.muted, { fontSize: 12.5 }]}>{m.descricao}</Text>
+        <Text style={[st.muted, { fontSize: 12 }]}>{rels.length} {rels.length === 1 ? 'relatório' : 'relatórios'}{ult ? ` · último enviado em ${fmtD(ult.dataReport)}` : ''}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -183,9 +252,10 @@ function Opcao({ on, l, d, onPress }: { on: boolean; l: string; d: string; onPre
 }
 
 /** Janela "Novo relatório": título, data, período e de onde vêm os dados (último enviado ou planilha Excel). */
-function NovoRelatorio({ aberto, baseInicial, onClose }: { aberto: boolean; baseInicial?: string; onClose: () => void }) {
+function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boolean; baseInicial?: string; modeloId: string; onClose: () => void }) {
   const { relatorios, criar, estadoDe } = useApp();
-  const enviados = relatorios.filter(r => r.status === 'enviado').sort((a, b) => (b.dataReport + b.enviadoAt).localeCompare(a.dataReport + a.enviadoAt));
+  const M = modeloDe(modeloId);
+  const enviados = relatorios.filter(r => r.status === 'enviado' && r.modelo === M.id).sort((a, b) => (b.dataReport + b.enviadoAt).localeCompare(a.dataReport + a.enviadoAt));
   const ultimo = enviados[0];
   const [base, setBase] = useState('excel');
   const [titulo, setTitulo] = useState('');
@@ -211,19 +281,19 @@ function NovoRelatorio({ aberto, baseInicial, onClose }: { aberto: boolean; base
     try {
       const f = await escolherArquivo('.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (!f) return;
-      const r = lerPlanilha(f.bytes);
+      const r = M.lerPlanilha(f.bytes);
       setPlan({ nome: f.nome, ...r }); setBase('excel');
     } catch (e: any) { setPlan(null); setErr(e?.message || 'Não foi possível ler a planilha.'); }
   };
   const baixarModelo = async () => {
     setBaixando(true);
-    try { const st = ultimo ? await estadoDe(ultimo) : emptyState(); baixarArquivo(`Modelo Report Mercado${ultimo ? ' ' + fmtD(ultimo.dataReport).split('/').join('-') : ''}.xlsx`, gerarPlanilha(st), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+    try { const st = ultimo ? await estadoDe(ultimo) : M.vazio(); baixarArquivo(`Modelo ${M.nome}${ultimo ? ' ' + fmtD(ultimo.dataReport).split('/').join('-') : ''}.xlsx`, M.gerarPlanilha(st), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
     catch { setErr('Não foi possível gerar o modelo.'); }
     setBaixando(false);
   };
 
   return (
-    <Sheet open={aberto} onClose={onClose} title="Novo relatório">
+    <Sheet open={aberto} onClose={onClose} title={`Novo relatório · ${M.nome}`}>
       <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ gap: 12 }}>
         <Text style={st.lbl}>Usar os dados de</Text>
         {ultimo ? (
@@ -267,7 +337,7 @@ function NovoRelatorio({ aberto, baseInicial, onClose }: { aberto: boolean; base
           if (base === 'excel' && !plan) { setErr('Escolha a planilha para importar.'); return; }
           setBusy(true); setErr('');
           try {
-            const id = await criar({ titulo: titulo.trim(), data, ref, base, estado: base === 'excel' ? plan?.estado : undefined, arquivo: plan?.nome });
+            const id = await criar({ titulo: titulo.trim(), data, ref, modelo: M.id, base, estado: base === 'excel' ? plan?.estado : undefined, arquivo: plan?.nome });
             onClose(); router.push({ pathname: '/relatorio/[id]/dados', params: { id } });
           } catch (e: any) { setErr(e?.code === 'permission-denied' ? 'Sem permissão para criar relatórios.' : 'Não foi possível criar. Tente de novo.'); }
           setBusy(false);
