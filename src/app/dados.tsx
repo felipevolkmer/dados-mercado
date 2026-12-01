@@ -1,6 +1,6 @@
 // Aba Dados: entrada dos números em etapas, com o gráfico de cada seção ao vivo.
 import React, { useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
@@ -147,10 +147,10 @@ function Mercado({ S, set, paste }: { S: ReportState; set: SetFn; paste: PasteFn
   return (
     <ScrollView horizontal>
       <View>
-        <Row><Th w={190} left>Cenário</Th><Th w={130} left>Realizado até</Th><Th w={96}>{Y - 1}</Th><Th w={96}>{Y}</Th><Th w={96}>{Y + 1}</Th><Th w={70}>Δ {Y}</Th><Th w={70}>Δ {Y + 1}</Th></Row>
+        <Row><Th w={210} left>Cenário</Th><Th w={130} left>Realizado até</Th><Th w={96}>{Y - 1}</Th><Th w={96}>{Y}</Th><Th w={96}>{Y + 1}</Th><Th w={70}>Δ {Y}</Th><Th w={70}>Δ {Y + 1}</Th></Row>
         {S.merc.map((cn, k) => (
           <Row key={k}>
-            <View style={{ width: 190 }}><TextCell value={cn.nome} onChange={v => set(`merc.${k}.nome`, v)} /></View>
+            <View style={{ width: 210 }}><TextCell value={cn.nome} onChange={v => set(`merc.${k}.nome`, v)} /></View>
             <View style={{ width: 130 }}><TextCell value={cn.ate} placeholder={k ? 'ex.: outubro/26' : '—'} onChange={v => set(`merc.${k}.ate`, v)} /></View>
             {[0, 1, 2].map(j => <NumCell key={j} width={96} d={0} value={cn.v[j]} label={`${cn.nome} ${Y - 1 + j}`} onChange={v => set(`merc.${k}.v.${j}`, v)} onPasteGrid={paste(cols, k, j)} />)}
             {[1, 2].map(j => <Out key={j} v={K.g[k][j]}>{K.g[k][j] == null ? '–' : pcs(K.g[k][j] as number, 2)}</Out>)}
@@ -279,7 +279,8 @@ function Anomalia({ S, set }: { S: ReportState; set: SetFn }) {
   );
 }
 
+/** Campo de texto na altura das células numéricas (36 px). */
 function TextCell({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
-  return <Field label="" value={value} onChange={onChange} placeholder={placeholder} style={[st.inp, { minHeight: 36, paddingVertical: 6 }]} />;
+  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor="#98a3ad" style={[st.inp, { minHeight: 36, height: 36, paddingVertical: 0, fontSize: 14 }]} />;
 }
 
