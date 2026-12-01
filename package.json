@@ -38,7 +38,8 @@
     "build:web": "expo export -p web",
     "deploy:web": "npm run build:web && firebase deploy --only hosting",
     "deploy:rules": "firebase deploy --only firestore:rules",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "build:pages": "EXPO_BASE_URL=/dados-mercado expo export -p web && cp dist/index.html dist/404.html && touch dist/.nojekyll"
   },
   "private": true
 }

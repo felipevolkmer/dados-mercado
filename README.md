@@ -77,6 +77,12 @@ npm run deploy:web   # gera dist/ e publica no Hosting
 ```
 Depois, adicione o domínio do Hosting em **Authentication → Settings → Authorized domains** (os domínios `*.web.app` e `*.firebaseapp.com` já vêm liberados).
 
+### Publicar no GitHub Pages
+```bash
+npm run build:pages   # gera dist/ com o caminho /dados-mercado
+```
+Depois envie o conteúdo de `dist/` para o ramo `gh-pages`. O endereço é https://felipevolkmer.github.io/dados-mercado (o domínio `felipevolkmer.github.io` já está autorizado no login do Firebase).
+
 ### 5. Android / iOS (opcional)
 O login Google nativo usa `@react-native-google-signin/google-signin`, que precisa de build de desenvolvimento (não roda no Expo Go):
 1. Preencha `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (cliente OAuth **Web** criado pelo Firebase ao ativar o Google) e, para iOS, `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME`.

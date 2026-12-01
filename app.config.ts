@@ -29,7 +29,8 @@ const config: ExpoConfig = {
     'expo-sharing',
     ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }] as [string, any]] : []),
   ],
-  experiments: { typedRoutes: false },
+  // No GitHub Pages o app fica em /dados-mercado; localmente, na raiz.
+  experiments: { typedRoutes: false, ...(process.env.EXPO_BASE_URL ? { baseUrl: process.env.EXPO_BASE_URL } : {}) },
 };
 
 export default config;
