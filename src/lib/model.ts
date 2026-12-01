@@ -20,39 +20,23 @@ export interface ReportState {
 
 const nul = (n: number): N[] => Array.from({ length: n }, () => null);
 
-/** Dados de exemplo FICTÍCIOS, só para demonstrar o app. */
-export function sample(): ReportState {
+/** Relatório vazio: só a estrutura e os textos-padrão, sem nenhum número. */
+export function emptyState(): ReportState {
+  const d = new Date(), ano = d.getFullYear();
+  const iso = `${ano}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return {
-    cfg: { titulo: 'Report Mercado', ano: 2026, ref: 10, data: '2026-12-01', orcEm: 'novembro de 2025', un: 'GWh', classif: 'Interno', fEcon: '4Intelligence', fClima: 'Climatempo' },
+    cfg: { titulo: 'Report Mercado', ano, ref: Math.max(1, d.getMonth()), data: iso, orcEm: '', un: 'GWh', classif: 'Interno', fEcon: '', fClima: '' },
     merc: [
-      { nome: 'Orçamento aprovado - 2025', ate: '', v: [21480, 21830, 22310] },
-      { nome: 'Cenário anterior', ate: 'setembro/26', v: [21480, 21690, 22150] },
-      { nome: 'Cenário atual', ate: 'outubro/26', v: [21480, 21560, 21890] },
+      { nome: 'Orçamento aprovado', ate: '', v: nul(3) },
+      { nome: 'Cenário anterior', ate: '', v: nul(3) },
+      { nome: 'Cenário atual', ate: '', v: nul(3) },
     ],
-    rec: {
-      orc: [905, 930, 888, 850, 801, 784, 767, 850, 846, 867, 865, 902],
-      real: [898.2, 911.5, 905.3, 893.6, 799.4, 751.8, 779.2, 846.1, 838.7, 829.5, null, null],
-      proj: [null, null, null, null, null, null, null, null, null, null, 851.3, 889.6],
-    },
-    clima: {
-      n: 27, ini: 2000,
-      hist: [28.8, 28.5, 27.3, 24.2, 20.4, 17.2, 16.9, 18.3, 20.6, 22.3, 24.8, 27.5],
-      ant: [28.6, 30.4, 28.8, 24.1, 20.2, 15.6, 16.2, 17.4, 21.1, 21.8, 24.9, 28.3], antR: [12, 2, 5, 17, 9, 23, 14, 21, 11, 24, 15, 8],
-      atu: [29.1, 29.0, 28.1, 25.0, 19.6, 16.5, 17.9, 18.8, 19.4, 20.9, null, null], atuR: [9, 13, 8, 6, 16, 19, 6, 13, 20, 25, null, null],
-    },
-    ind: {
-      mes: 'setembro/2026', sc: [-0.6, -3.2, -1.1, -0.9], br: [-0.4, -1.8, 0.6, 0.3],
-      link: '',
-      ctx: 'há efeitos negativos quanto à atividade econômica para 2027 com as expectativas de mercado sendo revisadas para baixo',
-    },
-    anom: {
-      titulo: 'Anomalia climática de novembro/2026 a janeiro/2027',
-      premissa: 'a premissa de clima mais ameno, especialmente nos meses de dezembro/2026 e janeiro/2027, que se traduzem em menor mercado faturado para o primeiro bimestre de 2027',
-      fonte: 'Fonte: Climatempo. Valores em azul indicam temperaturas abaixo da média histórica.',
-      imgs: [{ l: 'Novembro', src: '' }, { l: 'Dezembro', src: '' }, { l: 'Janeiro', src: '' }],
-    },
+    rec: { orc: nul(12), real: nul(12), proj: nul(12) },
+    clima: { n: 27, ini: 2000, hist: nul(12), ant: nul(12), antR: nul(12), atu: nul(12), atuR: nul(12) },
+    ind: { mes: '', sc: nul(4), br: nul(4), link: '', ctx: '' },
+    anom: { titulo: '', premissa: '', fonte: '', imgs: [{ l: '', src: '' }, { l: '', src: '' }, { l: '', src: '' }] },
     txt: {
-      carga: '2026-11-30',
+      carga: '',
       fech: 'Com os dados da carga diária disponíveis até {carga} entende-se que o cenário enviado no início desse mês ({cenario} realizado) segue sendo a melhor projeção para os anos de {ano} e {ano1}. Nos próximos dias a DR terá acesso aos dados do faturamento realizado do mês de {proxmes} e atualizaremos esse report.',
     },
     edits: {},
@@ -165,11 +149,11 @@ const str = (v: unknown) => (v == null ? '' : String(v));
 const IMGRE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
 export function cleanState(st: any): ReportState {
-  const b = sample();
+  const b = emptyState();
   st = st && typeof st === 'object' ? st : {};
   const c = st.cfg || {};
   (Object.keys(b.cfg) as (keyof ReportState['cfg'])[]).forEach(k => { (b.cfg as any)[k] = str(c[k] ?? b.cfg[k]); });
-  b.cfg.ano = num(c.ano) || 2026;
+  b.cfg.ano = num(c.ano) || new Date().getFullYear();
   b.cfg.ref = Math.min(12, Math.max(1, num(c.ref) || 10));
   (st.merc || []).slice(0, 3).forEach((m: any, k: number) => { b.merc[k] = { nome: str(m?.nome), ate: str(m?.ate), v: numArr(m?.v, 3) }; });
   const r = st.rec || {};

@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import { MF, MS, N, ReportState, SecId, calc, missing, nf, parseNum, pcs, sg, yy } from '@/lib/model';
 import { chClima, chDev, chInd, chMerc } from '@/lib/charts';
-import { Btn, Card, Chart, Field, NumCell, c, font, st, tone } from '@/components/ui';
+import { Btn, Card, Chart, DateField, Field, NumCell, c, font, st, tone } from '@/components/ui';
 
 const SECS: { id: SecId; t: string }[] = [
   { id: 'parametros', t: 'Parâmetros' }, { id: 'mercado', t: 'Mercado faturado' }, { id: 'receita', t: 'Receita tarifária' },
@@ -82,7 +82,7 @@ export default function Dados() {
           {sec.id === 'textos' && (
             <Card style={{ padding: 16, gap: 14 }}>
               <Text style={st.muted}>Marcadores substituídos automaticamente: {'{carga}'}, {'{cenario}'}, {'{ano}'}, {'{ano1}'}, {'{proxmes}'}.</Text>
-              <Field label="Carga diária disponível até (AAAA-MM-DD)" value={S.txt.carga} onChange={v => set('txt.carga', v)} />
+              <DateField label="Carga diária disponível até" value={S.txt.carga} onChange={v => set('txt.carga', v)} />
               <Field label="Parágrafo final" value={S.txt.fech} onChange={v => set('txt.fech', v)} multiline />
             </Card>
           )}
@@ -122,7 +122,7 @@ function Parametros({ S, set }: { S: ReportState; set: SetFn }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
         <Field label="Título do report" value={S.cfg.titulo} onChange={v => set('cfg.titulo', v)} />
         <Field label="Ano de referência" value={String(S.cfg.ano)} inputMode="numeric" onChange={v => { const n = parseInt(v, 10); if (n > 1999 && n < 2100) set('cfg.ano', n); }} />
-        <Field label="Data do report (AAAA-MM-DD)" value={S.cfg.data} onChange={v => set('cfg.data', v)} />
+        <DateField label="Data do report" value={S.cfg.data} onChange={v => set('cfg.data', v)} />
         <Field label="Orçamento aprovado em" value={S.cfg.orcEm} onChange={v => set('cfg.orcEm', v)} />
         <Field label="Unidade do mercado" value={S.cfg.un} onChange={v => set('cfg.un', v)} />
         <Field label="Fonte das variáveis econômicas" value={S.cfg.fEcon} onChange={v => set('cfg.fEcon', v)} />
