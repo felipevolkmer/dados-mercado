@@ -1,3 +1,15 @@
+## Fluxo de publicação (obrigatório)
+
+O dono do projeto aprova toda mudança antes de ela chegar ao site:
+
+1. Nunca faça commit ou push direto no `main` nem no `gh-pages`. Trabalhe num ramo novo.
+2. Antes de abrir o pull request, mostre ao dono uma **prévia com imagens** (capturas das telas alteradas, no computador e no celular).
+3. Abra um **pull request** para o `main` descrevendo o que muda e anexando ou referenciando as imagens da prévia.
+4. O merge é feito pelo dono. Só o merge publica o site: o workflow `.github/workflows/deploy.yml` gera a versão web e envia para o `gh-pages`.
+5. Mudanças no Firebase (regras, autenticação, dados) também são combinadas antes com o dono.
+
+---
+
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
 ## Expo has changed — do not trust your training data
