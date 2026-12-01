@@ -51,7 +51,7 @@ export default function RelatorioLayout() {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '600', color: c.ink }}>{meta.titulo}</Text>
                 <Tag fg={sr.fg} bg={sr.bg}>{sr.l}</Tag>
-                <Tag fg={c.navy} bg="#e8eef4">v{vendoVersao ?? meta.versaoAtual}</Tag>
+                {meta.origem === 'relatorio' ? <Tag fg={c.navy} bg="#e8eef4">v{vendoVersao ?? meta.versaoAtual}</Tag> : <Tag fg={c.mute} bg={c.surf2}>formato antigo</Tag>}
               </View>
               <Text style={[st.muted, { fontSize: 13 }]}>
                 Report de {fmtD(S.cfg.data)} · receita realizada até {MF[S.cfg.ref - 1]}/{S.cfg.ano}
@@ -92,7 +92,7 @@ export default function RelatorioLayout() {
           {msg ? <Text style={[st.muted, { color: c.pos }]}>{msg}</Text> : null}
 
           <View style={{ flexDirection: 'row', gap: 4 }}>
-            {([['relatorio', 'Relatório'], ...(somenteLeitura ? [] : [['dados', 'Dados']]), ['versoes', `Versões (${meta.versaoAtual})`]] as [string, string][]).map(([k, l]) => (
+            {([['relatorio', 'Relatório'], ...(somenteLeitura ? [] : [['dados', 'Dados']]), ...(meta.origem === 'relatorio' ? [['versoes', `Versões (${meta.versaoAtual})`]] : [])] as [string, string][]).map(([k, l]) => (
               <Pressable key={k} onPress={() => go(k)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 3, borderColor: aba === k ? c.navy : 'transparent' }}>
                 <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 14, color: aba === k ? c.ink : c.mute }}>{l}</Text>
               </Pressable>
@@ -126,7 +126,7 @@ export default function RelatorioLayout() {
         </View>}
         onConfirm={async nota => { conflito(await aprovar(nota)); flash('Relatório aprovado e enviado.'); }} />
       <Sheet open={modal === 'excluir'} onClose={() => !excluindo && setModal('')} title="Excluir relatório?">
-        <Text style={st.muted}>“{meta.titulo}” e suas {meta.versaoAtual} {meta.versaoAtual === 1 ? 'versão' : 'versões'} deixam de aparecer para toda a equipe. Não dá para desfazer.</Text>
+        <Text style={st.muted}>{meta.origem === 'relatorio' ? `“${meta.titulo}” e suas ${meta.versaoAtual} ${meta.versaoAtual === 1 ? 'versão' : 'versões'}` : `“${meta.titulo}”`} {meta.origem === 'relatorio' ? 'deixam' : 'deixa'} de aparecer para toda a equipe. Não dá para desfazer.</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
           <Btn label="Cancelar" disabled={excluindo} onPress={() => setModal('')} />
           <Btn label={excluindo ? 'Excluindo…' : 'Excluir relatório'} kind="danger" disabled={excluindo} onPress={async () => {

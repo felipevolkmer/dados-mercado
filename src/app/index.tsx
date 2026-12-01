@@ -62,7 +62,7 @@ export default function Relatorios() {
 
   const acoes = (r: Relatorio) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: narrow ? 'flex-start' : 'flex-end' }}>
-      {r.origem === 'envio-antigo' ? null : <Btn small kind={pode.editar(r) ? 'pri' : 'sec'} label={r.origem === 'rascunho-antigo' ? 'Converter' : pode.editar(r) ? 'Editar' : 'Abrir'} onPress={() => abrir(r)} />}
+      {<Btn small kind={pode.editar(r) ? 'pri' : 'sec'} label={r.origem === 'rascunho-antigo' ? 'Converter' : pode.editar(r) ? 'Editar' : 'Abrir'} onPress={() => abrir(r)} />}
       {r.origem !== 'rascunho-antigo' ? <Btn small label="PDF" onPress={() => pdf(r)} /> : null}
       {pode.excluir(r) ? <Btn small kind={armed === r.id ? 'danger' : 'ghost'} label={armed === r.id ? 'Confirmar' : 'Excluir'} onPress={() => apagar(r)} /> : null}
     </View>
