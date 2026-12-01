@@ -1,13 +1,13 @@
 // Página inicial: relatórios em elaboração e enviados, com o botão "Novo relatório".
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { SvgXml } from 'react-native-svg';
 import { router } from 'expo-router';
 import { Relatorio, useApp } from '@/lib/store';
-import { MF, MS, fmtD, mm, nf, pc, pcs, sg } from '@/lib/model';
-import { chEvo } from '@/lib/charts';
+import { MF, MS, ReportState, emptyState, fmtD, mm, nf, pc, pcs, sg } from '@/lib/model';
+import { gerarPlanilha, lerPlanilha } from '@/lib/planilha';
+import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
 import { exportPdf } from '@/lib/pdf';
-import { Btn, Card, Center, Sheet, Spinner, c, font, st, tone } from '@/components/ui';
+import { Btn, Card, Center, DateField, Sheet, Spinner, c, font, st, tone } from '@/components/ui';
 import { Tag, quando } from '@/components/Meta';
 
 const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -15,14 +15,6 @@ const pDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''
 const isoWeek = (dt: Date) => { const d = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate())); const k = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() + 4 - k); const y0 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); return Math.ceil(((+d - +y0) / 864e5 + 1) / 7); };
 const dias = (a: string, b: string) => { const x = pDate(a), y = pDate(b); return x && y ? Math.round((+x - +y) / 864e5) : 0; };
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-
-const Stat = ({ l, v, s, last }: { l: string; v: string; s?: string; last?: boolean }) => (
-  <View style={{ flexBasis: 150, flexGrow: 1, padding: 16, borderRightWidth: last ? 0 : 1, borderColor: c.line }}>
-    <Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text>
-    <Text style={{ fontFamily: font, fontSize: 24, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
-    {s ? <Text style={[st.muted, { fontSize: 12.5 }]}>{s}</Text> : null}
-  </View>
-);
 
 export default function Relatorios() {
   const { relatorios, listaPronta, user, isMaster, pendente, areaAntiga, criar, excluir, estadoDe } = useApp();
@@ -32,7 +24,6 @@ export default function Relatorios() {
   const [confirmar, setConfirmar] = useState<Relatorio | null>(null);
   const [armed, setArmed] = useState('');
   const [q, setQ] = useState('');
-  const [evoW, setEvoW] = useState(0);
   const [erro, setErro] = useState('');
 
   const elaboracao = relatorios.filter(r => r.status === 'elaboracao').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -54,14 +45,6 @@ export default function Relatorios() {
     if (pendente && pendente !== r.id) { setConfirmar(r); return; }
     router.push({ pathname: '/relatorio/[id]', params: { id: r.id } });
   };
-
-  // Enviados: indicadores e evolução
-  const asc = [...lista].reverse(), ultimo = lista[0];
-  const gaps: number[] = [];
-  for (let i = 1; i < asc.length; i++) { const d = dias(asc[i].dataReport, asc[i - 1].dataReport); if (d > 0) gaps.push(d); }
-  const media = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null;
-  const ha = ultimo ? dias(hojeISO(), ultimo.dataReport) : null;
-  const evo = asc.filter(r => r.kpi.desv != null).slice(-26).map(r => ({ label: fmtD(r.dataReport).slice(0, 5), v: r.kpi.desv as number }));
 
   const linhasEnviados: React.ReactNode[] = [];
   let mesAtual = '';
@@ -108,7 +91,6 @@ export default function Relatorios() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: narrow ? 'flex-start' : 'flex-end' }}>
           {r.origem === 'relatorio' ? <Btn small kind="pri" label="Abrir" onPress={() => abrir(r)} /> : null}
           <Btn small label="PDF" onPress={async () => { try { await exportPdf(await estadoDe(r)); } catch {} }} />
-          <Btn small label="Usar como base" onPress={() => setNovo({ base: r.id })} />
         </View>
       </Card>,
     );
@@ -177,20 +159,6 @@ export default function Relatorios() {
         </View>
         {enviados.length ? (
           <>
-            <Card style={{ overflow: 'hidden' }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderBottomWidth: evo.length > 1 ? 1 : 0, borderColor: c.line }}>
-                <Stat l="Envios" v={String(lista.length)} />
-                <Stat l="Último envio" v={ultimo ? fmtD(ultimo.dataReport).slice(0, 5) : '–'} s={ha == null ? '' : ha <= 0 ? 'hoje' : ha === 1 ? 'há 1 dia' : `há ${ha} dias`} />
-                <Stat l="Intervalo médio" v={media == null ? '–' : `${media} dias`} />
-                <Stat l="Assertividade no último" v={ultimo && ultimo.kpi.acc != null ? pc(ultimo.kpi.acc) : '–'} last />
-              </View>
-              {evo.length > 1 ? (
-                <View style={{ padding: 16, paddingBottom: 8 }} onLayout={e => setEvoW(e.nativeEvent.layout.width - 32)}>
-                  <Text style={[st.muted, { fontSize: 13, fontWeight: '600' }]}>Desvio projetado da receita no ano, a cada envio (R$ MM)</Text>
-                  {evoW > 0 ? <SvgXml xml={chEvo(evo, evoW, 180, { ink: c.navy, mute: c.mute, line: c.line, pos: c.pos, neg: c.neg, surf: c.surf })} width={evoW} height={180} /> : <View style={{ height: 180 }} />}
-                </View>
-              ) : null}
-            </Card>
             {linhasEnviados}
             {!lista.length ? <Text style={[st.muted, { textAlign: 'center', padding: 20 }]}>Nenhum envio encontrado para essa busca.</Text> : null}
           </>
@@ -220,51 +188,72 @@ function Opcao({ on, l, d, onPress }: { on: boolean; l: string; d: string; onPre
   );
 }
 
-/** Janela "Novo relatório": título, data, período e de onde copiar os dados (padrão: último enviado). */
+/** Janela "Novo relatório": título, data, período e de onde vêm os dados (último enviado ou planilha Excel). */
 function NovoRelatorio({ aberto, baseInicial, onClose }: { aberto: boolean; baseInicial?: string; onClose: () => void }) {
-  const { relatorios, criar, areaAntiga } = useApp();
+  const { relatorios, criar, estadoDe } = useApp();
   const enviados = relatorios.filter(r => r.status === 'enviado').sort((a, b) => (b.dataReport + b.enviadoAt).localeCompare(a.dataReport + a.enviadoAt));
-  const outros = relatorios.filter(r => r.status === 'elaboracao' && r.origem === 'relatorio');
-  const opcoes = [...enviados, ...outros];
-  const [base, setBase] = useState('exemplo');
+  const ultimo = enviados[0];
+  const [base, setBase] = useState('excel');
   const [titulo, setTitulo] = useState('');
   const [data, setData] = useState('');
   const [ref, setRef] = useState(10);
-  const [verTodos, setVerTodos] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [prep, setPrep] = useState(false);
+  const [plan, setPlan] = useState<{ nome: string; estado: ReportState; avisos: string[] } | null>(null);
+  const [baixando, setBaixando] = useState(false);
 
   if (aberto && !prep) {
-    const b = baseInicial ? opcoes.find(o => o.id === baseInicial) : enviados[0];
-    setPrep(true); setErr(''); setVerTodos(false);
-    setBase(baseInicial === 'area-antiga' ? 'area-antiga' : b ? b.id : 'exemplo');
-    setRef(b ? b.ref : 10);
+    setPrep(true); setErr(''); setPlan(null);
+    setBase(baseInicial || (ultimo ? ultimo.id : 'excel'));
+    setRef(ultimo ? ultimo.ref : Math.max(1, new Date().getMonth()));
     setData(hojeISO());
     setTitulo(`Report ${fmtD(hojeISO())}`);
   }
   if (!aberto && prep) setPrep(false);
 
-  const escolhida = opcoes.find(o => o.id === base);
-  const visiveis = verTodos ? opcoes : opcoes.slice(0, 3);
-  const escolher = (id: string) => { setBase(id); const o = opcoes.find(x => x.id === id); if (o) setRef(o.ref); };
+  const importar = async () => {
+    setErr('');
+    try {
+      const f = await escolherArquivo('.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (!f) return;
+      const r = lerPlanilha(f.bytes);
+      setPlan({ nome: f.nome, ...r }); setBase('excel');
+    } catch (e: any) { setPlan(null); setErr(e?.message || 'Não foi possível ler a planilha.'); }
+  };
+  const baixarModelo = async () => {
+    setBaixando(true);
+    try { const st = ultimo ? await estadoDe(ultimo) : emptyState(); baixarArquivo(`Modelo Report Mercado${ultimo ? ' ' + fmtD(ultimo.dataReport).split('/').join('-') : ''}.xlsx`, gerarPlanilha(st), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+    catch { setErr('Não foi possível gerar o modelo.'); }
+    setBaixando(false);
+  };
 
   return (
     <Sheet open={aberto} onClose={onClose} title="Novo relatório">
       <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ gap: 12 }}>
-        <Text style={st.muted}>O novo relatório começa como cópia dos dados escolhidos abaixo. Depois é só atualizar o que mudou na aba Dados.</Text>
         <Text style={st.lbl}>Usar os dados de</Text>
-        {visiveis.map((o, i) => (
-          <Opcao key={o.id} on={base === o.id} onPress={() => escolher(o.id)}
-            l={`${o.status === 'enviado' && i === 0 ? 'Último enviado: ' : ''}${o.titulo}`}
-            d={`${o.status === 'enviado' ? `Enviado ${quando(o.enviadoAt)}` : 'Em elaboração'} · até ${MS[o.ref - 1]}/${o.ano}${o.kpi.acc != null ? ` · assertividade ${pc(o.kpi.acc)}` : ''}`} />
-        ))}
-        {opcoes.length > 3 && !verTodos ? <Pressable onPress={() => setVerTodos(true)}><Text style={{ fontFamily: font, fontWeight: '600', color: c.navy }}>Ver todos os relatórios ({opcoes.length})</Text></Pressable> : null}
-        {areaAntiga ? <Opcao on={base === 'area-antiga'} onPress={() => setBase('area-antiga')} l="Minha área de trabalho anterior" d="Os dados que você vinha preenchendo antes desta versão do app." /> : null}
-        <Opcao on={base === 'exemplo'} onPress={() => setBase('exemplo')} l="Dados de exemplo" d="Números fictícios, só para testar." />
+        {baseInicial === 'area-antiga' ? <Opcao on={base === 'area-antiga'} onPress={() => setBase('area-antiga')} l="Minha área de trabalho anterior" d="Os dados que você vinha preenchendo antes desta versão do app." /> : null}
+        {ultimo ? (
+          <Opcao on={base === ultimo.id} onPress={() => { setBase(ultimo.id); setRef(ultimo.ref); }}
+            l={`Último report enviado: ${ultimo.titulo}`}
+            d={`Enviado ${quando(ultimo.enviadoAt)} · até ${MS[ultimo.ref - 1]}/${ultimo.ano}${ultimo.kpi.acc != null ? ` · assertividade ${pc(ultimo.kpi.acc)}` : ''}`} />
+        ) : null}
+        <Opcao on={base === 'excel'} onPress={() => setBase('excel')} l="Importar planilha Excel"
+          d={plan ? `Arquivo: ${plan.nome}` : 'Arquivo .xlsx no formato do modelo (abas Parâmetros, Mercado, Receita, Clima, Indústria e Textos).'} />
+        {base === 'excel' ? (
+          <View style={{ gap: 8, paddingLeft: 28 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Btn small kind={plan ? 'sec' : 'pri'} label={plan ? 'Trocar arquivo' : 'Escolher arquivo…'} onPress={importar} />
+              {podeBaixar ? <Btn small label={baixando ? 'Gerando…' : ultimo ? 'Baixar modelo com os dados do último' : 'Baixar modelo em branco'} disabled={baixando} onPress={baixarModelo} /> : null}
+            </View>
+            {plan ? <Text style={[st.muted, { fontSize: 12.5, color: c.pos }]}>Planilha lida: mercado, receita, clima e indústria carregados.</Text> : null}
+            {plan?.avisos.map(a => <Text key={a} style={[st.muted, { fontSize: 12.5, color: c.acc }]}>{a}</Text>)}
+            <Text style={[st.muted, { fontSize: 12.5 }]}>Os mapas de anomalia não vêm da planilha: envie as imagens na aba Dados.</Text>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           <View style={{ gap: 5, flexGrow: 2, flexBasis: 220 }}><Text style={st.lbl}>Título</Text><TextInput value={titulo} onChangeText={setTitulo} maxLength={120} style={st.inp} /></View>
-          <View style={{ gap: 5, flexGrow: 1, flexBasis: 140 }}><Text style={st.lbl}>Data do report (AAAA-MM-DD)</Text><TextInput value={data} onChangeText={setData} style={st.inp} /></View>
+          <DateField label="Data do report" value={data} onChange={setData} style={{ flexBasis: 140 }} />
         </View>
         <Text style={st.lbl}>Receita realizada até</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -274,17 +263,20 @@ function NovoRelatorio({ aberto, baseInicial, onClose }: { aberto: boolean; base
             </Pressable>
           ))}
         </View>
-        {escolhida && ref !== escolhida.ref ? <Text style={[st.muted, { fontSize: 12.5 }]}>O relatório base ia até {MS[escolhida.ref - 1]}. Lembre de preencher o realizado dos meses novos na aba Dados.</Text> : null}
+        {ultimo && base === ultimo.id && ref !== ultimo.ref ? <Text style={[st.muted, { fontSize: 12.5 }]}>O último report ia até {MS[ultimo.ref - 1]}. Lembre de preencher o realizado dos meses novos na aba Dados.</Text> : null}
         {err ? <Text style={{ color: c.neg, fontFamily: font, fontSize: 13 }}>{err}</Text> : null}
       </ScrollView>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
         <Btn label="Cancelar" onPress={onClose} />
-        <Btn label={busy ? 'Criando…' : 'Criar relatório'} kind="pri" disabled={busy} onPress={async () => {
+        <Btn label={busy ? 'Criando…' : 'Criar relatório'} kind="pri" disabled={busy || (base === 'excel' && !plan)} onPress={async () => {
           if (!titulo.trim()) { setErr('Dê um título ao relatório.'); return; }
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setErr('Data no formato AAAA-MM-DD.'); return; }
+          if (!data) { setErr('Informe a data do report (dd/mm/aaaa).'); return; }
+          if (base === 'excel' && !plan) { setErr('Escolha a planilha para importar.'); return; }
           setBusy(true); setErr('');
-          try { const id = await criar({ titulo: titulo.trim(), data, ref, base }); onClose(); router.push({ pathname: '/relatorio/[id]/dados', params: { id } }); }
-          catch (e: any) { setErr(e?.code === 'permission-denied' ? 'Sem permissão para criar relatórios.' : 'Não foi possível criar. Tente de novo.'); }
+          try {
+            const id = await criar({ titulo: titulo.trim(), data, ref, base, estado: base === 'excel' ? plan?.estado : undefined, arquivo: plan?.nome });
+            onClose(); router.push({ pathname: '/relatorio/[id]/dados', params: { id } });
+          } catch (e: any) { setErr(e?.code === 'permission-denied' ? 'Sem permissão para criar relatórios.' : 'Não foi possível criar. Tente de novo.'); }
           setBusy(false);
         }} />
       </View>

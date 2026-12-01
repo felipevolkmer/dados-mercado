@@ -12,7 +12,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { ReportState, sample, cleanState, calc } from './model';
+import { ReportState, emptyState, cleanState, calc } from './model';
 
 const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -78,7 +78,7 @@ export const cleanPerfil = (uid: string, d: any): Perfil => ({
 
 type Access = 'loading' | 'signedOut' | 'unverified' | 'checking' | 'pending' | 'blocked' | 'ok' | 'error';
 export type Resultado = { ok: true; n?: number } | { ok: false; conflito: { n: number; nome: string; em: string } };
-export interface NovoRelatorio { titulo: string; data: string; ref: number; base: string /* id, 'exemplo' ou 'area-antiga' */ }
+export interface NovoRelatorio { titulo: string; data: string; ref: number; base: string /* id do relatório, 'excel', 'branco' ou 'area-antiga' */; estado?: ReportState; arquivo?: string }
 
 interface Ctx {
   user: User | null; access: Access; perfil: Perfil | null; isMaster: boolean; recheck: () => Promise<void>;
@@ -118,7 +118,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [areaAntiga, setAreaAntiga] = useState(false);
 
   const [rid, setRid] = useState<string | null>(null);
-  const [S, setS] = useState<ReportState>(sample);
+  const [S, setS] = useState<ReportState>(emptyState);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [alterado, setAlterado] = useState(false);
@@ -194,7 +194,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const versaoState = async (r: string, v: number) => {
     const d = await getDoc(doc(db, 'relatorios', r, 'versoes', String(v)));
-    return d.exists() ? cleanState(d.data().state) : sample();
+    return d.exists() ? cleanState(d.data().state) : emptyState();
   };
 
   const estadoDe = useCallback(async (r: Relatorio): Promise<ReportState> => {
@@ -282,13 +282,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const criar = useCallback(async (o: NovoRelatorio) => {
     let st: ReportState;
-    if (o.base === 'exemplo') st = sample();
+    if (o.base === 'excel' && o.estado) st = cleanState(o.estado);
+    else if (o.base === 'branco') st = emptyState();
     else if (o.base === 'area-antiga' && user) {
       const d = await getDoc(doc(db, 'drafts', user.uid));
-      st = d.exists() ? cleanState(d.data().state) : sample();
+      st = d.exists() ? cleanState(d.data().state) : emptyState();
     } else {
       const r = relatorios.find(x => x.id === o.base);
-      st = r ? await estadoDe(r) : sample();
+      st = r ? await estadoDe(r) : emptyState();
     }
     st = JSON.parse(JSON.stringify(st));
     st.cfg.data = o.data; st.cfg.ref = o.ref; st.edits = {};
@@ -300,7 +301,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       baseDe: o.base,
     });
     const base = relatorios.find(x => x.id === o.base);
-    b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, nota: base ? `Criado a partir de “${base.titulo}”` : o.base === 'area-antiga' ? 'Criado com os dados da área de trabalho anterior' : 'Criado com dados de exemplo' });
+    b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, nota: base ? `Criado a partir de “${base.titulo}”` : o.base === 'excel' ? `Importado da planilha “${(o.arquivo || 'Excel').slice(0, 80)}”` : o.base === 'area-antiga' ? 'Criado com os dados da área de trabalho anterior' : 'Criado em branco' });
     await b.commit();
     // Rascunho antigo convertido: sai da lista antiga.
     if (base?.origem === 'rascunho-antigo') { try { await deleteDoc(doc(db, 'rascunhos', base.id)); } catch {} }

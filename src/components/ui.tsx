@@ -35,6 +35,33 @@ export function Field({ label, value, onChange, multiline, ...p }: { label: stri
   );
 }
 
+const isoParaBr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : '');
+/** Converte dd/mm/aaaa em aaaa-mm-dd; '' se a data for inválida. */
+export function brParaIso(br: string) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(br);
+  if (!m) return '';
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])], dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? `${m[3]}-${m[2]}-${m[1]}` : '';
+}
+const mascaraData = (t: string) => { const d = t.replace(/\D/g, '').slice(0, 8); return d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };
+
+/** Campo de data no formato dd/mm/aaaa. Guarda o valor como aaaa-mm-dd. */
+export function DateField({ label, value, onChange, style }: { label: string; value: string; onChange: (iso: string) => void; style?: any }) {
+  const [raw, setRaw] = useState<string | null>(null);
+  const shown = raw ?? isoParaBr(value);
+  const invalida = raw != null && raw.length === 10 && !brParaIso(raw);
+  return (
+    <View style={[{ gap: 5, flexGrow: 1, flexBasis: 220 }, style]}>
+      <Text style={st.lbl}>{label}</Text>
+      <TextInput value={shown} placeholder="dd/mm/aaaa" placeholderTextColor="#98a3ad" inputMode="numeric" keyboardType="number-pad" maxLength={10}
+        style={[st.inp, invalida && { borderColor: c.neg }]}
+        onChangeText={t => { const v = mascaraData(t); setRaw(v); if (v === '') onChange(''); else { const iso = brParaIso(v); if (iso) onChange(iso); } }}
+        onBlur={() => setRaw(null)} />
+      {invalida ? <Text style={{ color: c.neg, fontSize: 12, fontFamily: font }}>Data inválida</Text> : null}
+    </View>
+  );
+}
+
 /** Célula numérica no padrão brasileiro. Colar várias células do Excel chama onPasteGrid. */
 export function NumCell({ value, d = 1, onChange, onPasteGrid, disabled, width = 92, label }: { value: N; d?: number; onChange: (v: N) => void; onPasteGrid?: (rows: string[][]) => void; disabled?: boolean; width?: number; label?: string }) {
   const [raw, setRaw] = useState<string | null>(null);
