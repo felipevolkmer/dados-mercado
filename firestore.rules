@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// Acesso somente para contas Google liberadas em /members/{email}.
+// Para liberar alguém: Firestore > coleção "members" > documento com o e-mail
+// (em minúsculas) como ID, por exemplo { "nome": "Fulano", "admin": false }.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function member() { return signedIn() && exists(/databases/$(database)/documents/members/$(email())); }
+
+    // Cada pessoa pode ler só o próprio registro (para o app saber se tem acesso).
+    // A lista é mantida pelo administrador no console do Firebase.
+    match /members/{e} {
+      allow read: if signedIn() && e == email();
+      allow write: if false;
+    }
+
+    // Rascunho de cada pessoa (aba Dados).
+    match /drafts/{uid} {
+      allow read, write: if member() && request.auth.uid == uid;
+    }
+
+    // Histórico de envios: toda a equipe lê; cria registrando o próprio uid; ninguém edita;
+    // excluir é permitido a membros.
+    match /reports/{id} {
+      allow read: if member();
+      allow create: if member()
+        && request.resource.data.by.uid == request.auth.uid
+        && request.resource.data.dataReport is string
+        && request.resource.data.version is int;
+      allow update: if false;
+      allow delete: if member();
+    }
+  }
+}

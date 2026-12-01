@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# variáveis de ambiente (não versionar)
+.env
+.firebase/
