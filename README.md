@@ -10,6 +10,7 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 | --- | --- |
 | **Relatório** | O report final, com resumo dos indicadores ao lado. Toque em um parágrafo para ajustar a redação. Botões **Baixar PDF** e **Salvar no histórico**. |
 | **Dados** | Sete etapas: parâmetros, mercado, receita, clima, indústria, anomalia climática e fechamento. Cada etapa mostra o gráfico ao vivo. Na web, aceita colar colunas do Excel. |
+| **Usuários** | Só para o master. Aprova ou recusa cadastros, bloqueia e reativa contas, define quem é master e convida pessoas por e-mail. |
 | **Histórico** | Envios salvos, agrupados por mês, com semana, indicadores, diferença em relação ao envio anterior e evolução do desvio. Ações: abrir, PDF, carregar nos dados, excluir. |
 
 Os números que vêm preenchidos são **fictícios**, só para demonstração. Cálculos e textos automáticos ficam em `src/lib/model.ts`; gráficos em `src/lib/charts.ts`.
@@ -36,15 +37,16 @@ firebase.json      Firestore + Hosting
 
 | Coleção | Uso |
 | --- | --- |
-| `members/{email}` | Lista de acesso. Só entra quem tiver um documento com o próprio e-mail (minúsculas) como ID. |
+| `users/{uid}` | Perfil de cada conta: nome, e-mail, método de login, status (`pendente`, `ativo`, `bloqueado`) e perfil (`membro`, `master`). |
+| `invites/{email}` | Convites feitos pelo master. Quem tem convite entra ativo no primeiro login. |
 | `drafts/{uid}` | Rascunho de cada pessoa na aba Dados (salvo automaticamente). |
 | `reports/{id}` | Envios salvos no histórico, com indicadores e o estado completo do report. |
 
-As regras em `firestore.rules` exigem login Google com e-mail verificado e presença em `members`.
+Login por **Google** ou **e-mail e senha** (com confirmação do e-mail). Quem se cadastra fica pendente até o master aprovar na página Usuários. As regras em `firestore.rules` garantem isso no servidor: só contas com e-mail verificado e status `ativo` leem ou gravam dados, e só o master altera outros usuários.
 
 ## Projeto Firebase já criado
 
-O app aponta para o projeto **dados-mercado-781d5** (login Google ativo, Firestore em São Paulo, regras publicadas). Para liberar alguém, crie em **Firestore → members** um documento com o e-mail da pessoa como ID. Para rodar: `npm install` e `npm run web`.
+O app aponta para o projeto **dados-mercado-781d5** (login Google e e-mail/senha ativos, Firestore em São Paulo, regras publicadas). Para liberar alguém, use a página **Usuários** do app (master). Para rodar: `npm install` e `npm run web`.
 
 Os passos abaixo servem para montar um projeto Firebase novo do zero.
 
@@ -55,7 +57,7 @@ Os passos abaixo servem para montar um projeto Firebase novo do zero.
 2. **Authentication → Sign-in method → Google → Ativar.**
 3. **Firestore Database → Criar banco** (modo produção, região `southamerica-east1`).
 4. **Configurações do projeto → Seus apps → Web (`</>`)**: registre um app e copie o `firebaseConfig`.
-5. No Firestore, crie a coleção `members` e um documento com **ID = seu e-mail** (ex.: `fulano@empresa.com.br`) e qualquer campo (ex.: `nome`).
+5. Ative também **Authentication → Sign-in method → E-mail/senha**. No Firestore, crie a coleção `invites` com um documento de **ID = seu e-mail** e o campo `role` = `master`: no primeiro login você entra como master.
 6. Publique as regras: `npm run deploy:rules` (com o [Firebase CLI](https://firebase.google.com/docs/cli) logado e `firebase use <id-do-projeto>`), ou cole o conteúdo de `firestore.rules` em **Firestore → Regras**.
 
 ### 2. Variáveis de ambiente

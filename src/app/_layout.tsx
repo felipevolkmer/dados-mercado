@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Slot, router, usePathname } from 'expo-router';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider, useApp } from '@/lib/store';
 import { firebaseConfigured } from '@/lib/firebaseConfig';
-import { signInWithGoogle, signOutAll } from '@/lib/googleAuth';
-import { Btn, Center, Spinner, c, font, st } from '@/components/ui';
+import { signOutAll } from '@/lib/googleAuth';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { Login, Verify, Waiting } from '@/components/Auth';
+import { Btn, Center, c, font, st } from '@/components/ui';
 import { Logo } from '@/components/Logo';
 import { MF, fmtD } from '@/lib/model';
 
@@ -29,57 +32,21 @@ function NoConfig() {
 }
 
 function Gate() {
-  const { access, user } = useApp();
-  if (access === 'loading' || access === 'checking') return <Center><Spinner /></Center>;
+  const { access } = useApp();
+  if (access === 'loading' || access === 'checking') return <Waiting kind="loading" />;
   if (access === 'signedOut') return <Login />;
-  if (access === 'denied' || access === 'error') {
-    return (
-      <Center>
-        <Logo big />
-        <Text style={st.h2}>{access === 'denied' ? 'Acesso ainda não liberado' : 'Não foi possível conectar'}</Text>
-        <Text style={[st.muted, { textAlign: 'center', maxWidth: 460 }]}>
-          {access === 'denied'
-            ? `A conta ${user?.email} ainda não está na lista de acesso. Peça ao administrador para incluir este e-mail em "members" no Firestore.`
-            : 'Verifique sua conexão e tente de novo.'}
-        </Text>
-        <Btn label="Sair e usar outra conta" onPress={() => signOutAll()} />
-      </Center>
-    );
-  }
+  if (access === 'unverified') return <Verify />;
+  if (access === 'pending' || access === 'blocked' || access === 'error') return <Waiting kind={access} />;
   return <Shell />;
 }
 
-function Login() {
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  return (
-    <View style={{ flex: 1, backgroundColor: c.navy, alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <View style={[{ width: '100%', maxWidth: 420, backgroundColor: c.surf, borderRadius: 16, padding: 32, gap: 16 }]}>
-        <Logo big />
-        <View style={{ gap: 6 }}>
-          <Text style={[st.h2, { fontSize: 28 }]}>Dados Mercado</Text>
-          <Text style={st.muted}>Report semanal de mercado, receita tarifária e clima da Diretoria de Regulação.</Text>
-        </View>
-        <Pressable
-          disabled={busy}
-          onPress={async () => { setErr(''); setBusy(true); try { await signInWithGoogle(); } catch (e: any) { setErr(e?.code === 'auth/popup-closed-by-user' ? '' : e?.message || 'Falha no login.'); } setBusy(false); }}
-          style={({ hovered }: any) => [{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 48, borderRadius: 10, borderWidth: 1, borderColor: c.line, backgroundColor: hovered ? c.surf2 : c.surf }]}>
-          <GoogleG />
-          <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 15, color: c.ink }}>{busy ? 'Entrando…' : 'Entrar com Google'}</Text>
-        </Pressable>
-        {err ? <Text style={{ color: c.neg, fontSize: 13, fontFamily: font }}>{err}</Text> : null}
-        <Text style={[st.muted, { fontSize: 12.5 }]}>Somente contas liberadas pelo administrador acessam os dados.</Text>
-      </View>
-    </View>
-  );
-}
-
-const TABS = [{ href: '/', label: 'Relatório' }, { href: '/dados', label: 'Dados' }, { href: '/historico', label: 'Histórico' }] as const;
+const TABS = [{ href: '/', label: 'Relatório' }, { href: '/dados', label: 'Dados' }, { href: '/historico', label: 'Histórico' }, { href: '/usuarios', label: 'Usuários' }] as const;
 
 function Shell() {
   const path = usePathname();
   const { width } = useWindowDimensions();
-  const { S, history, user, saving } = useApp();
+  const { S, history, user, saving, isMaster, perfil } = useApp();
+  const pend = usePendingCount(isMaster);
   const narrow = width < 640;
   const [menu, setMenu] = useState(false);
   return (
@@ -93,12 +60,13 @@ function Shell() {
           </View>
         </View>
         <View style={{ flexDirection: 'row', backgroundColor: c.surf2, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 3, order: narrow ? 3 : 0, width: narrow ? '100%' : undefined } as any}>
-          {TABS.map(t => {
+          {TABS.filter(t => t.href !== '/usuarios' || isMaster).map(t => {
             const on = t.href === '/' ? path === '/' : path.startsWith(t.href);
             return (
-                <Pressable key={t.href} accessibilityRole="link" onPress={() => router.navigate(t.href)} style={[{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 7, flex: narrow ? 1 : undefined, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }, on && { backgroundColor: c.surf, borderWidth: 1, borderColor: c.line }]}>
-                  <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 14, color: on ? c.ink : c.mute }}>{t.label}</Text>
+                <Pressable key={t.href} accessibilityRole="link" onPress={() => router.navigate(t.href)} style={[{ paddingHorizontal: narrow ? 6 : 16, paddingVertical: 8, borderRadius: 7, flex: narrow ? 1 : undefined, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }, on && { backgroundColor: c.surf, borderWidth: 1, borderColor: c.line }]}>
+                  <Text numberOfLines={1} style={{ fontFamily: font, fontWeight: '600', fontSize: narrow ? 13 : 14, color: on ? c.ink : c.mute }}>{t.label}</Text>
                   {t.href === '/historico' && history.length ? <Text style={{ fontFamily: font, fontSize: 11, fontWeight: '700', color: '#fff', backgroundColor: c.navy, borderRadius: 99, paddingHorizontal: 6, overflow: 'hidden' }}>{history.length}</Text> : null}
+                  {t.href === '/usuarios' && pend ? <Text style={{ fontFamily: font, fontSize: 11, fontWeight: '700', color: '#fff', backgroundColor: c.acc, borderRadius: 99, paddingHorizontal: 6, overflow: 'hidden' }}>{pend}</Text> : null}
                 </Pressable>
             );
           })}
@@ -111,6 +79,7 @@ function Shell() {
             <View style={{ position: 'absolute', top: 42, right: 0, backgroundColor: c.surf, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 12, gap: 8, minWidth: 220 }}>
               <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>{user?.displayName}</Text>
               <Text style={st.muted}>{user?.email}</Text>
+              <Text style={[st.muted, { fontSize: 12.5 }]}>Perfil: {perfil?.role === 'master' ? 'Master' : 'Membro'}</Text>
               <Btn label="Sair" small onPress={() => { setMenu(false); signOutAll(); }} />
             </View>
           ) : null}
@@ -121,11 +90,12 @@ function Shell() {
   );
 }
 
-function GoogleG() {
-  return (
-    <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontFamily: font, fontWeight: '800', fontSize: 17, color: '#4285F4' }}>G</Text>
-    </View>
-  );
+/** Quantos cadastros aguardam aprovação (só para o master). */
+function usePendingCount(isMaster: boolean) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!isMaster) return;
+    return onSnapshot(query(collection(db, 'users'), where('status', '==', 'pendente')), s => setN(s.size), () => setN(0));
+  }, [isMaster]);
+  return isMaster ? n : 0;
 }
-

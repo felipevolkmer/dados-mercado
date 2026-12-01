@@ -1,7 +1,8 @@
-// Estado global: usuário, acesso, rascunho do report (Firestore drafts/{uid})
-// e histórico de envios (Firestore reports/*).
+// Estado global: usuário, perfil de acesso (Firestore users/{uid}), rascunho do report
+// (drafts/{uid}) e histórico de envios (reports/*).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
+import type { Unsubscribe } from 'firebase/firestore';
 import { collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { ReportState, sample, cleanState, calc } from './model';
@@ -13,9 +14,18 @@ export interface Envio {
   state: unknown; noImgs?: boolean;
 }
 
-type Access = 'loading' | 'signedOut' | 'checking' | 'ok' | 'denied' | 'error';
+export type Status = 'pendente' | 'ativo' | 'bloqueado';
+export type Role = 'membro' | 'master';
+export interface Perfil { uid: string; email: string; name: string; provider: string; status: Status; role: Role; createdAt: string }
+export const cleanPerfil = (uid: string, d: any): Perfil => ({
+  uid, email: s(d?.email), name: s(d?.name), provider: s(d?.provider), createdAt: s(d?.createdAt),
+  status: (['pendente', 'ativo', 'bloqueado'].includes(d?.status) ? d.status : 'pendente') as Status,
+  role: (d?.role === 'master' ? 'master' : 'membro') as Role,
+});
+
+type Access = 'loading' | 'signedOut' | 'unverified' | 'checking' | 'pending' | 'blocked' | 'ok' | 'error';
 interface Ctx {
-  user: User | null; access: Access;
+  user: User | null; access: Access; perfil: Perfil | null; isMaster: boolean; recheck: () => Promise<void>;
   S: ReportState; ready: boolean; saving: boolean;
   update: (fn: (d: ReportState) => void) => void; replace: (s: ReportState) => void;
   history: Envio[]; histState: 'loading' | 'ok' | 'error';
@@ -49,21 +59,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(S);
 
-  useEffect(() => onAuthStateChanged(auth, async u => {
-    setUser(u); setReady(false); setSnap(null);
+  const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const perfilUnsub = useRef<Unsubscribe | null>(null);
+  const draftLoaded = useRef(false);
+
+  const evaluate = useCallback(async (u: User | null) => {
+    perfilUnsub.current?.(); perfilUnsub.current = null;
+    setUser(u); setReady(false); setSnap(null); setPerfil(null); draftLoaded.current = false;
     if (!u) { setAccess('signedOut'); return; }
+    const isPassword = u.providerData.some(p => p.providerId === 'password') && !u.providerData.some(p => p.providerId === 'google.com');
+    if (isPassword && !u.emailVerified) { setAccess('unverified'); return; }
     setAccess('checking');
+    const email = (u.email || '').toLowerCase();
     try {
-      const m = await getDoc(doc(db, 'members', (u.email || '').toLowerCase()));
-      if (!m.exists()) { setAccess('denied'); return; }
-      const d = await getDoc(doc(db, 'drafts', u.uid));
-      const st = d.exists() ? cleanState(d.data().state) : sample();
-      latest.current = st; setS(st); setReady(true); setAccess('ok');
-    } catch (e) {
-      // Sem permissão para ler members/{email} também cai aqui.
-      setAccess((e as any)?.code === 'permission-denied' ? 'denied' : 'error');
+      const ref = doc(db, 'users', u.uid);
+      if (!(await getDoc(ref)).exists()) {
+        // Convite feito pelo master libera o acesso direto no primeiro login.
+        let inv: any = null;
+        try { const i = await getDoc(doc(db, 'invites', email)); if (i.exists()) inv = i.data(); } catch {}
+        await setDoc(ref, {
+          email, name: u.displayName || email.split('@')[0], provider: isPassword ? 'senha' : 'google', createdAt: new Date().toISOString(),
+          status: inv ? 'ativo' : 'pendente', role: inv?.role === 'master' ? 'master' : 'membro',
+        });
+      }
+      perfilUnsub.current = onSnapshot(ref, async snapP => {
+        const p = cleanPerfil(u.uid, snapP.data());
+        setPerfil(p);
+        if (p.status === 'pendente') { setAccess('pending'); return; }
+        if (p.status === 'bloqueado') { setAccess('blocked'); return; }
+        if (!draftLoaded.current) {
+          draftLoaded.current = true;
+          try {
+            const d = await getDoc(doc(db, 'drafts', u.uid));
+            const st = d.exists() ? cleanState(d.data().state) : sample();
+            latest.current = st; setS(st);
+          } catch {}
+          setReady(true);
+        }
+        setAccess('ok');
+      }, () => setAccess('error'));
+    } catch {
+      setAccess('error');
     }
-  }), []);
+  }, []);
+
+  useEffect(() => onAuthStateChanged(auth, u => { evaluate(u); }), [evaluate]);
+  useEffect(() => () => perfilUnsub.current?.(), []);
+
+  /** Recarrega a conta (ex.: depois de confirmar o e-mail) e reavalia o acesso. */
+  const recheck = useCallback(async () => {
+    const u = auth.currentUser;
+    if (!u) return;
+    await u.reload();
+    await u.getIdToken(true);
+    await evaluate(auth.currentUser);
+  }, [evaluate]);
 
   useEffect(() => {
     if (access !== 'ok') return;
@@ -104,8 +154,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteEnvio = useCallback(async (id: string) => { await deleteDoc(doc(db, 'reports', id)); }, []);
 
-  const value = useMemo<Ctx>(() => ({ user, access, S, ready, saving, update, replace, history, histState, saveEnvio, deleteEnvio, snap, setSnap }),
-    [user, access, S, ready, saving, update, replace, history, histState, saveEnvio, deleteEnvio, snap]);
+  const value = useMemo<Ctx>(() => ({ user, access, perfil, isMaster: perfil?.role === 'master' && perfil.status === 'ativo', recheck, S, ready, saving, update, replace, history, histState, saveEnvio, deleteEnvio, snap, setSnap }),
+    [user, access, perfil, recheck, S, ready, saving, update, replace, history, histState, saveEnvio, deleteEnvio, snap]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 

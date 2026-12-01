@@ -1,0 +1,188 @@
+// Gestão de usuários: aprovar cadastros, bloquear, definir perfil e convidar por e-mail.
+// Visível e permitido apenas para o usuário master (também garantido em firestore.rules).
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { Perfil, Role, Status, cleanPerfil, useApp } from '@/lib/store';
+import { fmtD } from '@/lib/model';
+import { Btn, Card, Center, Spinner, c, font, st } from '@/components/ui';
+
+interface Convite { email: string; role: Role; createdAt: string; by: string }
+type Filtro = 'pendente' | 'ativo' | 'bloqueado' | 'todos';
+
+const STATUS: Record<Status, { l: string; fg: string; bg: string }> = {
+  pendente: { l: 'Pendente', fg: '#9a5b14', bg: '#fbeee2' },
+  ativo: { l: 'Ativo', fg: c.pos, bg: '#e3f3f0' },
+  bloqueado: { l: 'Bloqueado', fg: c.neg, bg: '#f8e6e5' },
+};
+const Tag = ({ fg, bg, children }: { fg: string; bg: string; children: React.ReactNode }) => (
+  <Text style={{ fontFamily: font, fontSize: 11.5, fontWeight: '600', color: fg, backgroundColor: bg, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' }}>{children}</Text>
+);
+const Stat = ({ l, v, last }: { l: string; v: number; last?: boolean }) => (
+  <View style={{ flexBasis: 120, flexGrow: 1, padding: 16, borderRightWidth: last ? 0 : 1, borderColor: c.line }}>
+    <Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text>
+    <Text style={{ fontFamily: font, fontSize: 24, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
+  </View>
+);
+
+export default function Usuarios() {
+  const { isMaster, user } = useApp();
+  const { width } = useWindowDimensions();
+  const narrow = width < 720;
+  const [users, setUsers] = useState<Perfil[] | null>(null);
+  const [convites, setConvites] = useState<Convite[]>([]);
+  const [filtro, setFiltro] = useState<Filtro | null>(null);
+  const [q, setQ] = useState('');
+  const [armed, setArmed] = useState('');
+  const [err, setErr] = useState('');
+  const [novo, setNovo] = useState('');
+  const [novoRole, setNovoRole] = useState<Role>('membro');
+
+  useEffect(() => {
+    if (!isMaster) return;
+    const u1 = onSnapshot(collection(db, 'users'), s => setUsers(s.docs.map(d => cleanPerfil(d.id, d.data()))), () => setErr('Não foi possível carregar os usuários.'));
+    const u2 = onSnapshot(collection(db, 'invites'), s => setConvites(s.docs.map(d => ({ email: d.id, role: d.data().role === 'master' ? 'master' : 'membro', createdAt: String(d.data().createdAt || ''), by: String(d.data().by || '') }))), () => {});
+    return () => { u1(); u2(); };
+  }, [isMaster]);
+
+  const list = useMemo(() => [...(users || [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [users]);
+  const cnt = (s: Status) => list.filter(u => u.status === s).length;
+  const masters = list.filter(u => u.role === 'master' && u.status === 'ativo').length;
+  const f: Filtro = filtro ?? (cnt('pendente') ? 'pendente' : 'todos');
+  const ql = q.trim().toLowerCase();
+  const shown = list.filter(u => (f === 'todos' || u.status === f) && (!ql || `${u.name} ${u.email}`.toLowerCase().includes(ql)));
+
+  if (!isMaster) return <Center><Text style={st.h2}>Acesso restrito</Text><Text style={st.muted}>Somente o usuário master pode gerenciar usuários.</Text></Center>;
+  if (!users) return <Center><Spinner /></Center>;
+
+  const act = async (fn: () => Promise<void>) => { setErr(''); try { await fn(); } catch { setErr('A alteração não foi salva. Verifique sua conexão e permissões.'); } };
+  const setStatus = (u: Perfil, status: Status) => act(() => updateDoc(doc(db, 'users', u.uid), { status }));
+  const setRole = (u: Perfil, role: Role) => act(() => updateDoc(doc(db, 'users', u.uid), { role }));
+  const arm = (key: string, fn: () => void) => { if (armed === key) { setArmed(''); fn(); } else { setArmed(key); setTimeout(() => setArmed(a => (a === key ? '' : a)), 4000); } };
+
+  const convidar = () => {
+    const e = novo.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { setErr('Digite um e-mail válido para o convite.'); return; }
+    const existente = list.find(u => u.email === e);
+    act(async () => {
+      if (existente) {
+        // Já tem cadastro: aplica direto no usuário.
+        await updateDoc(doc(db, 'users', existente.uid), { status: 'ativo', role: novoRole });
+      } else {
+        await setDoc(doc(db, 'invites', e), { role: novoRole, createdAt: new Date().toISOString(), by: user?.email || '' });
+      }
+      setNovo('');
+    });
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: narrow ? 14 : 28, paddingBottom: 72, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
+      <View style={{ width: '100%', maxWidth: 1040, gap: 16 }}>
+        <View style={{ gap: 4 }}>
+          <Text style={[st.h2, { fontSize: 28 }]}>Usuários</Text>
+          <Text style={st.muted}>Aprove cadastros, bloqueie acessos e defina quem é master. Contas convidadas entram liberadas no primeiro login.</Text>
+        </View>
+
+        <Card style={{ overflow: 'hidden' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            <Stat l="Usuários" v={list.length} />
+            <Stat l="Ativos" v={cnt('ativo')} />
+            <Stat l="Pendentes" v={cnt('pendente')} />
+            <Stat l="Bloqueados" v={cnt('bloqueado')} />
+            <Stat l="Masters" v={masters} last />
+          </View>
+        </Card>
+
+        {err ? <Text style={[st.muted, { backgroundColor: '#f8e6e5', color: c.neg, padding: 10, borderRadius: 8 }]}>{err}</Text> : null}
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          {(['pendente', 'ativo', 'bloqueado', 'todos'] as Filtro[]).map(k => (
+            <Pressable key={k} onPress={() => setFiltro(k)} style={[{ paddingHorizontal: 12, minHeight: 38, justifyContent: 'center', borderRadius: 99, borderWidth: 1, borderColor: c.line, backgroundColor: c.surf }, f === k && { backgroundColor: c.navy, borderColor: c.navy }]}>
+              <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13.5, color: f === k ? '#fff' : c.ink }}>
+                {k === 'todos' ? `Todos (${list.length})` : `${STATUS[k].l}s (${cnt(k)})`}
+              </Text>
+            </Pressable>
+          ))}
+          <TextInput value={q} onChangeText={setQ} placeholder="Buscar por nome ou e-mail" placeholderTextColor="#98a3ad" style={[st.inp, { flexGrow: 1, minWidth: 200, maxWidth: narrow ? undefined : 300, marginLeft: narrow ? 0 : 'auto' } as any]} />
+        </View>
+
+        <Card>
+          {shown.length ? shown.map((u, i) => {
+            const me = u.uid === user?.uid, lastMaster = u.role === 'master' && u.status === 'ativo' && masters <= 1;
+            return (
+              <View key={u.uid} style={{ flexDirection: narrow ? 'column' : 'row', gap: 12, alignItems: narrow ? 'stretch' : 'center', padding: 16, borderTopWidth: i ? 1 : 0, borderColor: c.line }}>
+                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', flex: 1 }}>
+                  <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: u.role === 'master' ? c.navy : c.surf2, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontFamily: font, fontWeight: '700', color: u.role === 'master' ? '#fff' : c.navy }}>{(u.name || u.email).slice(0, 1).toUpperCase()}</Text>
+                  </View>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '600', color: c.ink }}>{u.name || u.email}</Text>
+                      {me ? <Tag fg={c.navy} bg="#e8eef4">você</Tag> : null}
+                      <Tag fg={STATUS[u.status].fg} bg={STATUS[u.status].bg}>{STATUS[u.status].l}</Tag>
+                      {u.role === 'master' ? <Tag fg="#fff" bg={c.navy}>Master</Tag> : null}
+                    </View>
+                    <Text style={[st.muted, { fontSize: 13 }]}>{u.email} · {u.provider === 'senha' ? 'e-mail e senha' : 'Google'} · desde {fmtD(u.createdAt)}</Text>
+                  </View>
+                </View>
+                {me ? <Text style={[st.muted, { fontSize: 12.5 }]}>Você não pode alterar o próprio acesso.</Text> : (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: narrow ? 'flex-start' : 'flex-end' }}>
+                    {u.status === 'pendente' ? <>
+                      <Btn small kind="pri" label="Aprovar" onPress={() => setStatus(u, 'ativo')} />
+                      <Btn small kind={armed === 'rec' + u.uid ? 'danger' : 'sec'} label={armed === 'rec' + u.uid ? 'Confirmar recusa' : 'Recusar'} onPress={() => arm('rec' + u.uid, () => setStatus(u, 'bloqueado'))} />
+                    </> : null}
+                    {u.status === 'ativo' ? <>
+                      {u.role === 'membro'
+                        ? <Btn small label={armed === 'mst' + u.uid ? 'Confirmar master' : 'Tornar master'} kind={armed === 'mst' + u.uid ? 'pri' : 'sec'} onPress={() => arm('mst' + u.uid, () => setRole(u, 'master'))} />
+                        : <Btn small label="Remover master" disabled={lastMaster} onPress={() => setRole(u, 'membro')} />}
+                      <Btn small kind={armed === 'blq' + u.uid ? 'danger' : 'sec'} disabled={lastMaster} label={armed === 'blq' + u.uid ? 'Confirmar bloqueio' : 'Bloquear'} onPress={() => arm('blq' + u.uid, () => setStatus(u, 'bloqueado'))} />
+                    </> : null}
+                    {u.status === 'bloqueado' ? <Btn small label="Reativar" onPress={() => setStatus(u, 'ativo')} /> : null}
+                  </View>
+                )}
+              </View>
+            );
+          }) : <Text style={[st.muted, { padding: 24, textAlign: 'center' }]}>{f === 'pendente' ? 'Nenhum cadastro aguardando aprovação.' : 'Nenhum usuário encontrado.'}</Text>}
+        </Card>
+
+        <Card style={{ padding: 18, gap: 12 }}>
+          <View style={{ gap: 3 }}>
+            <Text style={{ fontFamily: font, fontSize: 17, fontWeight: '600', color: c.ink }}>Convidar por e-mail</Text>
+            <Text style={st.muted}>A pessoa entra liberada no primeiro login, com Google ou com e-mail e senha (depois de confirmar o e-mail). Se já tiver cadastro, o acesso é liberado na hora.</Text>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <TextInput value={novo} onChangeText={setNovo} placeholder="nome@empresa.com.br" autoCapitalize="none" keyboardType="email-address" placeholderTextColor="#98a3ad" onSubmitEditing={convidar} style={[st.inp, { flexGrow: 1, minWidth: 220 }]} />
+            <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.line, borderRadius: 9, padding: 3, backgroundColor: c.surf2 }}>
+              {(['membro', 'master'] as Role[]).map(r => (
+                <Pressable key={r} onPress={() => setNovoRole(r)} style={[{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 7 }, novoRole === r && { backgroundColor: c.surf, borderWidth: 1, borderColor: c.line }]}>
+                  <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13.5, color: novoRole === r ? c.ink : c.mute }}>{r === 'master' ? 'Master' : 'Membro'}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Btn kind="pri" label="Convidar" onPress={convidar} />
+          </View>
+          {convites.length ? (
+            <View style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 8 }}>
+              {convites.map(cv => {
+                const usado = list.some(u => u.email === cv.email);
+                return (
+                  <View key={cv.email} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, flexWrap: 'wrap' }}>
+                    <Text style={[st.p, { fontSize: 14, flexShrink: 1 }]}>{cv.email}</Text>
+                    <Tag fg={cv.role === 'master' ? '#fff' : c.navy} bg={cv.role === 'master' ? c.navy : '#e8eef4'}>{cv.role === 'master' ? 'Master' : 'Membro'}</Tag>
+                    <Tag fg={usado ? c.pos : '#9a5b14'} bg={usado ? '#e3f3f0' : '#fbeee2'}>{usado ? 'Já cadastrado' : 'Aguardando primeiro login'}</Tag>
+                    <View style={{ marginLeft: 'auto' }}>
+                      <Btn small kind={armed === 'inv' + cv.email ? 'danger' : 'ghost'} label={armed === 'inv' + cv.email ? 'Confirmar' : 'Remover convite'} onPress={() => arm('inv' + cv.email, () => act(() => deleteDoc(doc(db, 'invites', cv.email))))} />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+        </Card>
+
+        <Text style={[st.muted, { fontSize: 12.5 }]}>Contas não são apagadas pelo app: bloquear tira o acesso aos dados na hora. Para excluir uma conta de vez, use o console do Firebase (Authentication → Usuários).</Text>
+      </View>
+    </ScrollView>
+  );
+}

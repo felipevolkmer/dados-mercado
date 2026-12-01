@@ -1,19 +1,54 @@
 rules_version = '2';
 
-// Acesso somente para contas Google liberadas em /members/{email}.
-// Para liberar alguém: Firestore > coleção "members" > documento com o e-mail
-// (em minúsculas) como ID, por exemplo { "nome": "Fulano", "admin": false }.
+// Acesso aos dados: conta com e-mail verificado (Google ou e-mail confirmado)
+// e perfil em /users/{uid} com status "ativo". O master aprova, bloqueia e
+// convida pela página Usuários do app.
+//
+// users/{uid}:   { email, name, provider, createdAt, status: pendente|ativo|bloqueado, role: membro|master }
+// invites/{email}: { role, createdAt, by }  -> quem tem convite entra ativo no 1º login
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
     function email() { return request.auth.token.email.lower(); }
-    function member() { return signedIn() && exists(/databases/$(database)/documents/members/$(email())); }
+    function myPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(myPath()).data; }
+    function member() { return verified() && exists(myPath()) && me().status == 'ativo'; }
+    function master() { return member() && me().role == 'master'; }
+    function invitePath() { return /databases/$(database)/documents/invites/$(email()); }
 
-    // Cada pessoa pode ler só o próprio registro (para o app saber se tem acesso).
-    // A lista é mantida pelo administrador no console do Firebase.
-    match /members/{e} {
-      allow read: if signedIn() && e == email();
-      allow write: if false;
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || master();
+
+      // Primeiro login: o próprio usuário cria o perfil, pendente,
+      // ou já ativo se houver convite para o e-mail dele.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'provider', 'createdAt', 'status', 'role'])
+        && request.resource.data.email == email()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 120
+        && (
+          (request.resource.data.status == 'pendente' && request.resource.data.role == 'membro')
+          || (verified() && exists(invitePath())
+              && request.resource.data.status == 'ativo'
+              && request.resource.data.role == get(invitePath()).data.role)
+        );
+
+      // O próprio usuário só muda o nome; o master muda status e perfil dos outros.
+      allow update: if (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']))
+        || (master() && request.auth.uid != uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role'])
+          && request.resource.data.status in ['pendente', 'ativo', 'bloqueado']
+          && request.resource.data.role in ['membro', 'master']);
+      allow delete: if false;
+    }
+
+    match /invites/{e} {
+      allow read: if (signedIn() && e == email()) || master();
+      allow create, update: if master()
+        && e == e.lower()
+        && request.resource.data.role in ['membro', 'master'];
+      allow delete: if master();
     }
 
     // Rascunho de cada pessoa (aba Dados).
