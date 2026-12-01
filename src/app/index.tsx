@@ -3,11 +3,11 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, StatusRel, useApp } from '@/lib/store';
-import { MS, ReportState, fmtD, pc } from '@/lib/model';
+import { MF, MS, ReportState, fmtD, pc } from '@/lib/model';
 import { MODELOS, Modelo, modeloDe } from '@/modelos';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
 import { exportPdf } from '@/lib/pdf';
-import { Btn, Card, Center, DateField, Sheet, Spinner, c, font, st } from '@/components/ui';
+import { Btn, Card, Center, DateField, Dropdown, Sheet, Spinner, c, font, st } from '@/components/ui';
 import { Avatar, Tag, quando } from '@/components/Meta';
 
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -25,12 +25,16 @@ export default function Relatorios() {
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [modelo, setModelo] = useState('');
   const [meus, setMeus] = useState(false);
+  const [ano, setAno] = useState('');
+  const [mes, setMes] = useState('');
   const [pagina, setPagina] = useState(0);
   const [erro, setErro] = useState('');
 
   const ordenados = useMemo(() => [...relatorios].sort((a, b) => (b.updatedAt || b.enviadoAt).localeCompare(a.updatedAt || a.enviadoAt)), [relatorios]);
   const ql = q.trim().toLowerCase();
+  const anos = [...new Set(relatorios.map(r => r.dataReport.slice(0, 4)).filter(a => /^\d{4}$/.test(a)))].sort().reverse();
   const base = ordenados.filter(r => (!modelo || r.modelo === modelo) && (!meus || r.createdBy.uid === user?.uid)
+    && (!ano || r.dataReport.slice(0, 4) === ano) && (!mes || r.dataReport.slice(5, 7) === mes)
     && (!ql || `${r.titulo} ${r.nota} ${fmtD(r.dataReport)} ${r.createdBy.name} ${r.updatedBy.name} ${modeloDe(r.modelo).nome}`.toLowerCase().includes(ql)));
   const conta = (f: Filtro) => base.filter(r => f === 'todos' || r.status === f).length;
   const lista = base.filter(r => filtro === 'todos' || r.status === filtro);
@@ -74,7 +78,7 @@ export default function Relatorios() {
   const nome = (r: Relatorio) => (
     <View style={{ gap: 2, flexShrink: 1 }}>
       <Text numberOfLines={2} style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{r.titulo}</Text>
-      <Text style={[st.muted, { fontSize: 12.5 }]}>{modeloDe(r.modelo).nome}{r.origem === 'relatorio' ? ` · v${r.versaoAtual}` : ' · formato antigo'} · até {MS[r.ref - 1]}/{r.ano}{r.kpi.acc != null ? ` · assertividade ${pc(r.kpi.acc)}` : ''}</Text>
+      <Text style={[st.muted, { fontSize: 12.5 }]}>{r.origem === 'relatorio' ? `v${r.versaoAtual}` : 'formato antigo'} · até {MS[r.ref - 1]}/{r.ano}{r.kpi.acc != null ? ` · assertividade ${pc(r.kpi.acc)}` : ''}</Text>
     </View>
   );
   const pessoa = (a: { uid: string; name: string }, sub?: string) => (
@@ -86,7 +90,7 @@ export default function Relatorios() {
       </View>
     </View>
   );
-  const COL = { nome: 3, status: 1.2, autor: 1.6, mod: 1.8, data: 1 };
+  const COL = { nome: 2.6, modelo: 1.4, status: 1.2, autor: 1.6, mod: 1.8, data: 1 };
   const LARG_ACOES = 236;
 
   return (
@@ -122,24 +126,33 @@ export default function Relatorios() {
         {erro ? <Text style={{ color: c.neg, fontFamily: font }}>{erro}</Text> : null}
 
         <Card style={{ overflow: 'hidden' }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: 14, borderBottomWidth: 1, borderColor: c.line }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: 14, paddingBottom: 8 }}>
             {pode.criar ? (['todos', 'rascunho', 'aprovacao', 'enviado'] as Filtro[]).map(k => (
               <Chip key={k} on={filtro === k} onPress={() => mudar(() => setFiltro(k))} label={`${k === 'todos' ? 'Todos' : k === 'enviado' ? 'Enviados' : STATUS_REL[k].l} (${conta(k)})`} />
             )) : <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Enviados ({conta('todos')})</Text>}
             {pode.criar ? <Chip on={meus} onPress={() => mudar(() => setMeus(!meus))} label="Criados por mim" /> : null}
-            {modelo ? <Chip on onPress={() => mudar(() => setModelo(''))} label={`${modeloDe(modelo).nome} ✕`} /> : null}
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: 14, borderBottomWidth: 1, borderColor: c.line }}>
+            <Dropdown label="Modelo" value={modelo} onChange={v => mudar(() => setModelo(v))} minWidth={190}
+              options={[{ v: '', l: 'Todos os modelos' }, ...MODELOS.map(m => ({ v: m.id, l: m.nome }))]} />
+            <Dropdown label="Ano" value={ano} onChange={v => mudar(() => setAno(v))} minWidth={140}
+              options={[{ v: '', l: 'Todos os anos' }, ...anos.map(a => ({ v: a, l: a }))]} />
+            <Dropdown label="Mês" value={mes} onChange={v => mudar(() => setMes(v))} minWidth={160}
+              options={[{ v: '', l: 'Todos os meses' }, ...MF.map((m, i) => ({ v: String(i + 1).padStart(2, '0'), l: m.charAt(0).toUpperCase() + m.slice(1) }))]} />
+            {modelo || ano || mes ? <Pressable onPress={() => mudar(() => { setModelo(''); setAno(''); setMes(''); })} hitSlop={6}><Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13, color: c.navy }}>Limpar filtros</Text></Pressable> : null}
             <TextInput value={q} onChangeText={t => mudar(() => setQ(t))} placeholder="Buscar por título, data ou pessoa" placeholderTextColor="#98a3ad" style={[st.inp, { flexGrow: 1, minWidth: 200, maxWidth: narrow ? undefined : 300, marginLeft: narrow ? 0 : 'auto' } as any]} />
           </View>
 
           {!narrow && visiveis.length ? (
             <View style={{ flexDirection: 'row', gap: 14, paddingHorizontal: 18, paddingVertical: 11, borderBottomWidth: 1.5, borderColor: c.navy, backgroundColor: c.surf2 }}>
-              <Th f={COL.nome}>Relatório</Th><Th f={COL.status}>Status</Th><Th f={COL.autor}>Criado por</Th><Th f={COL.mod}>Última modificação</Th><Th f={COL.data}>Data</Th><View style={{ width: LARG_ACOES }} />
+              <Th f={COL.nome}>Relatório</Th><Th f={COL.modelo}>Modelo</Th><Th f={COL.status}>Status</Th><Th f={COL.autor}>Criado por</Th><Th f={COL.mod}>Última modificação</Th><Th f={COL.data}>Data</Th><View style={{ width: LARG_ACOES }} />
             </View>
           ) : null}
 
           {visiveis.map((r, i) => narrow ? (
             <View key={r.id} style={{ padding: 14, gap: 10, borderTopWidth: i ? 1 : 0, borderColor: c.line, backgroundColor: pendente === r.id ? '#fffaf4' : undefined }}>
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}><View style={{ flex: 1 }}>{nome(r)}</View><Text style={[st.muted, { fontSize: 12.5 }]}>{fmtD(r.dataReport)}</Text></View>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}><View style={{ flex: 1 }}>{nome(r)}</View><Text style={{ fontFamily: font, fontSize: 13, fontWeight: '700', color: c.ink }}>{fmtD(r.dataReport)}</Text></View>
+              <Text style={[st.muted, { fontSize: 12.5 }]}>Modelo: <Text style={{ color: c.ink, fontWeight: '600' }}>{modeloDe(r.modelo).nome}</Text></Text>
               {status(r)}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>{pessoa(r.createdBy, 'criou')}{pessoa(r.updatedBy, `modificou ${quando(r.updatedAt)}`)}</View>
               {acoes(r)}
@@ -147,10 +160,11 @@ export default function Relatorios() {
           ) : (
             <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderColor: c.line, backgroundColor: pendente === r.id ? '#fffaf4' : undefined }}>
               <View style={{ flex: COL.nome }}>{nome(r)}</View>
+              <Text style={{ flex: COL.modelo, fontFamily: font, fontSize: 13.5, color: c.ink }}>{modeloDe(r.modelo).nome}</Text>
               <View style={{ flex: COL.status }}>{status(r)}</View>
               <View style={{ flex: COL.autor }}>{pessoa(r.createdBy, quando(r.createdAt).replace(/^em /, ''))}</View>
               <View style={{ flex: COL.mod }}>{pessoa(r.updatedBy, quando(r.updatedAt).replace(/^em /, ''))}</View>
-              <Text style={{ flex: COL.data, fontFamily: font, fontSize: 13.5, color: c.ink, fontVariant: ['tabular-nums'] }}>{fmtD(r.dataReport)}</Text>
+              <Text style={{ flex: COL.data, fontFamily: font, fontSize: 13.5, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{fmtD(r.dataReport)}</Text>
               <View style={{ width: LARG_ACOES }}>{acoes(r)}</View>
             </View>
           ))}
