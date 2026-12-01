@@ -1,10 +1,17 @@
 rules_version = '2';
 
 // Acesso aos dados: conta com e-mail verificado (Google ou e-mail confirmado)
-// e perfil em /users/{uid} com status "ativo". O master aprova, bloqueia e
-// convida pela página Usuários do app.
+// e perfil em /users/{uid} com status "ativo". O master aprova, bloqueia,
+// define perfis e convida pela página Usuários do app.
 //
-// users/{uid}:   { email, name, provider, createdAt, status: pendente|ativo|bloqueado, role: membro|master }
+// Perfis (nível):
+//   1 visualizador  só lê relatórios enviados
+//   2 editor        cria relatórios; edita os próprios em rascunho ou em aprovação
+//                   ("membro", do formato anterior, vale como editor)
+//   3 aprovador     edita qualquer relatório em rascunho ou em aprovação; aprova para envio
+//   4 master        tudo do aprovador + usuários + exclui relatórios enviados
+//
+// users/{uid}:     { email, name, provider, createdAt, status: pendente|ativo|bloqueado, role }
 // invites/{email}: { role, createdAt, by }  -> quem tem convite entra ativo no 1º login
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -14,23 +21,32 @@ service cloud.firestore {
     function myPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function me() { return get(myPath()).data; }
     function member() { return verified() && exists(myPath()) && me().status == 'ativo'; }
-    function master() { return member() && me().role == 'master'; }
+    function nivel() {
+      return !member() ? 0
+        : me().role == 'master' ? 4
+        : me().role == 'aprovador' ? 3
+        : me().role in ['editor', 'membro'] ? 2
+        : 1;
+    }
+    function master() { return nivel() == 4; }
     function invitePath() { return /databases/$(database)/documents/invites/$(email()); }
+    function roles() { return ['visualizador', 'editor', 'aprovador', 'master']; }
 
     match /users/{uid} {
       allow read: if (signedIn() && request.auth.uid == uid) || master();
 
-      // Primeiro login: o próprio usuário cria o perfil, pendente,
-      // ou já ativo se houver convite para o e-mail dele.
+      // Primeiro login: o próprio usuário cria o perfil, pendente como visualizador,
+      // ou já ativo com o perfil do convite.
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['email', 'name', 'provider', 'createdAt', 'status', 'role'])
         && request.resource.data.email == email()
         && request.resource.data.name is string && request.resource.data.name.size() <= 120
         && (
-          (request.resource.data.status == 'pendente' && request.resource.data.role == 'membro')
+          (request.resource.data.status == 'pendente' && request.resource.data.role == 'visualizador')
           || (verified() && exists(invitePath())
               && request.resource.data.status == 'ativo'
-              && request.resource.data.role == get(invitePath()).data.role)
+              && (request.resource.data.role == get(invitePath()).data.role
+                  || (get(invitePath()).data.role == 'membro' && request.resource.data.role == 'editor')))
         );
 
       // O próprio usuário só muda o nome; o master muda status e perfil dos outros.
@@ -39,7 +55,7 @@ service cloud.firestore {
         || (master() && request.auth.uid != uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role'])
           && request.resource.data.status in ['pendente', 'ativo', 'bloqueado']
-          && request.resource.data.role in ['membro', 'master']);
+          && request.resource.data.role in roles());
       allow delete: if false;
     }
 
@@ -47,41 +63,53 @@ service cloud.firestore {
       allow read: if (signedIn() && e == email()) || master();
       allow create, update: if master()
         && e == e.lower()
-        && request.resource.data.role in ['membro', 'master'];
+        && request.resource.data.role in roles();
       allow delete: if master();
     }
 
-    // Rascunho de cada pessoa (aba Dados).
+    // Edição em andamento de cada pessoa (só quem edita).
     match /drafts/{uid} {
-      allow read, write: if member() && request.auth.uid == uid;
+      allow read, write: if nivel() >= 2 && request.auth.uid == uid;
     }
 
-    // Relatórios compartilhados com controle de versão.
+    // Relatórios com controle de versão e fluxo rascunho -> aprovação -> enviado.
     // O resumo (relatorios/{rid}) e cada versão (versoes/{n}) são gravados juntos;
     // a versão n precisa ser exatamente a nova versaoAtual do resumo.
     match /relatorios/{rid} {
       function autorOk(a) { return a.uid == request.auth.uid; }
-      allow read: if member();
-      allow create: if member()
+      // "elaboracao" é o nome antigo de "rascunho".
+      function aberto(st) { return st in ['rascunho', 'elaboracao', 'aprovacao']; }
+      function podeEditar(d) { return aberto(d.status) && (nivel() >= 3 || (nivel() == 2 && d.createdBy.uid == request.auth.uid)); }
+
+      allow read: if member() && (resource.data.status == 'enviado' || nivel() >= 2);
+
+      allow create: if nivel() >= 2
         && autorOk(request.resource.data.createdBy) && autorOk(request.resource.data.updatedBy)
-        && request.resource.data.status == 'elaboracao'
+        && request.resource.data.status in ['rascunho', 'elaboracao']
         && request.resource.data.versaoAtual == 1
         && request.resource.data.titulo is string && request.resource.data.titulo.size() > 0 && request.resource.data.titulo.size() <= 120;
-      // Só relatórios em elaboração mudam; cada mudança avança uma versão e registra quem fez.
-      allow update: if member()
-        && resource.data.status == 'elaboracao'
-        && request.resource.data.status in ['elaboracao', 'enviado']
+
+      // Cada mudança avança uma versão e registra quem fez.
+      // Rascunho <-> aprovação: quem pode editar. Aprovação -> enviado: só aprovador e master.
+      allow update: if podeEditar(resource.data)
         && autorOk(request.resource.data.updatedBy)
+        && (
+          aberto(request.resource.data.status)
+          || (request.resource.data.status == 'enviado' && resource.data.status == 'aprovacao' && nivel() >= 3
+              && autorOk(request.resource.data.enviadoBy))
+        )
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.titulo == resource.data.titulo
         && request.resource.data.versaoAtual == resource.data.versaoAtual + 1
         && existsAfter(/databases/$(database)/documents/relatorios/$(rid)/versoes/$(string(request.resource.data.versaoAtual)));
-      allow delete: if master();
+
+      // Enviados: só o master exclui. Abertos: quem pode editar.
+      allow delete: if master() || podeEditar(resource.data);
 
       match /versoes/{n} {
-        allow read: if member();
-        allow create: if member()
+        allow read: if member() && (nivel() >= 2 || get(/databases/$(database)/documents/relatorios/$(rid)).data.status == 'enviado');
+        allow create: if nivel() >= 2
           && autorOk(request.resource.data.by)
           && request.resource.data.n == getAfter(/databases/$(database)/documents/relatorios/$(rid)).data.versaoAtual
           && n == string(request.resource.data.n);
@@ -89,34 +117,19 @@ service cloud.firestore {
       }
     }
 
-    // Formato anterior (rascunhos): leitura e conversão/remoção pela equipe.
-    // Rascunhos compartilhados: toda a equipe lê, cria, continua e exclui.
-    // Quem grava fica registrado em createdBy/updatedBy.
+    // Formato anterior (rascunhos compartilhados): leitura e conversão pela equipe que edita.
     match /rascunhos/{id} {
-      allow read: if member();
-      allow create: if member()
-        && request.resource.data.createdBy.uid == request.auth.uid
-        && request.resource.data.updatedBy.uid == request.auth.uid
-        && request.resource.data.status == 'aberto'
-        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 120;
-      allow update: if member()
-        && request.resource.data.updatedBy.uid == request.auth.uid
-        && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.status in ['aberto', 'enviado']
-        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 120;
-      allow delete: if member();
+      allow read: if nivel() >= 2;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if nivel() >= 2;
     }
 
-    // Histórico de envios: toda a equipe lê; cria registrando o próprio uid; ninguém edita;
-    // excluir é permitido a membros.
+    // Formato anterior (histórico de envios): todos leem; só o master exclui.
     match /reports/{id} {
       allow read: if member();
-      allow create: if member()
-        && request.resource.data.by.uid == request.auth.uid
-        && request.resource.data.dataReport is string
-        && request.resource.data.version is int;
-      allow update: if false;
-      allow delete: if member();
+      allow create, update: if false;
+      allow delete: if master();
     }
   }
 }

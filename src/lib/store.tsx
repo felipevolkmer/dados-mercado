@@ -2,7 +2,7 @@
 //
 // Modelo de dados (Firestore):
 //   relatorios/{rid}                 resumo do relatório (sem o estado completo)
-//     titulo, status ('elaboracao' | 'enviado'), dataReport, ano, ref, kpi,
+//     titulo, modelo, status ('rascunho' | 'aprovacao' | 'enviado'), dataReport, ano, ref, kpi,
 //     createdAt/createdBy, updatedAt/updatedBy, versaoAtual, enviadoAt/enviadoBy, nota
 //   relatorios/{rid}/versoes/{n}     cada versão salva: n, state, at, by, nota
 //   drafts/{uid}                     edição em andamento de cada pessoa: rid, base, state, alterado
@@ -10,9 +10,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
-import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, writeBatch, deleteDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { ReportState, emptyState, cleanState, calc } from './model';
+import { MODELO_PADRAO } from '@/modelos';
 
 const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -28,8 +29,15 @@ export function kpiDe(st: ReportState): Kpi {
 }
 
 export type Origem = 'relatorio' | 'envio-antigo' | 'rascunho-antigo';
+export type StatusRel = 'rascunho' | 'aprovacao' | 'enviado';
+export const STATUS_REL: Record<StatusRel, { l: string; fg: string; bg: string }> = {
+  rascunho: { l: 'Rascunho', fg: '#9a5b14', bg: '#fbeee2' },
+  aprovacao: { l: 'Em aprovação', fg: '#5b3fa0', bg: '#efeafb' },
+  enviado: { l: 'Enviado', fg: '#0e7f6e', bg: '#e3f3f0' },
+};
+const cleanStatus = (v: unknown): StatusRel => (v === 'enviado' ? 'enviado' : v === 'aprovacao' ? 'aprovacao' : 'rascunho');
 export interface Relatorio {
-  id: string; origem: Origem; titulo: string; status: 'elaboracao' | 'enviado';
+  id: string; origem: Origem; titulo: string; modelo: string; status: StatusRel;
   dataReport: string; ano: number; ref: number; kpi: Kpi;
   createdAt: string; createdBy: Autor; updatedAt: string; updatedBy: Autor;
   versaoAtual: number; enviadoAt: string; enviadoBy: Autor; nota: string;
@@ -40,7 +48,7 @@ export interface Versao { n: number; at: string; by: Autor; nota: string; state:
 function cleanRel(id: string, d: any): Relatorio {
   d = d || {};
   return {
-    id, origem: 'relatorio', titulo: s(d.titulo).slice(0, 120) || 'Sem título', status: d.status === 'enviado' ? 'enviado' : 'elaboracao',
+    id, origem: 'relatorio', titulo: s(d.titulo).slice(0, 120) || 'Sem título', modelo: s(d.modelo) || MODELO_PADRAO, status: cleanStatus(d.status),
     dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
     createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy),
     versaoAtual: n(d.versaoAtual) || 1, enviadoAt: s(d.enviadoAt), enviadoBy: autor(d.enviadoBy), nota: s(d.nota).slice(0, 600),
@@ -50,7 +58,7 @@ function cleanRel(id: string, d: any): Relatorio {
 function legadoEnvio(id: string, d: any): Relatorio {
   d = d || {}; const b = autor(d.by);
   return {
-    id, origem: 'envio-antigo', titulo: `Report ${s(d.dataReport).slice(0, 10).split('-').reverse().join('/')}`, status: 'enviado',
+    id, origem: 'envio-antigo', titulo: `Report ${s(d.dataReport).slice(0, 10).split('-').reverse().join('/')}`, modelo: MODELO_PADRAO, status: 'enviado',
     dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
     createdAt: s(d.savedAt), createdBy: b, updatedAt: s(d.savedAt), updatedBy: b, versaoAtual: n(d.version) || 1,
     enviadoAt: s(d.savedAt), enviadoBy: b, nota: s(d.note).slice(0, 600), state: d.state,
@@ -61,27 +69,53 @@ function legadoRascunho(id: string, d: any): Relatorio | null {
   if (!d || d.status === 'enviado') return null;
   const st = cleanState(d.state);
   return {
-    id, origem: 'rascunho-antigo', titulo: s(d.titulo) || 'Rascunho', status: 'elaboracao', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref,
+    id, origem: 'rascunho-antigo', titulo: s(d.titulo) || 'Rascunho', modelo: MODELO_PADRAO, status: 'rascunho', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref,
     kpi: kpiDe(st), createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy),
     versaoAtual: 0, enviadoAt: '', enviadoBy: { uid: '', name: '' }, nota: '', state: d.state,
   };
 }
 
 export type Status = 'pendente' | 'ativo' | 'bloqueado';
-export type Role = 'membro' | 'master';
+/** Perfis de acesso, do menor para o maior. "membro" (formato anterior) vale como editor. */
+export type Role = 'visualizador' | 'editor' | 'aprovador' | 'master';
+export const ROLES: Role[] = ['visualizador', 'editor', 'aprovador', 'master'];
+export const ROLE_INFO: Record<Role, { l: string; d: string }> = {
+  visualizador: { l: 'Visualizador', d: 'Vê apenas os relatórios já enviados.' },
+  editor: { l: 'Editor', d: 'Cria relatórios e edita os próprios em rascunho ou em aprovação.' },
+  aprovador: { l: 'Aprovador', d: 'Edita qualquer relatório em rascunho ou em aprovação e aprova para envio.' },
+  master: { l: 'Master', d: 'Tudo o que o aprovador faz, gerencia usuários e exclui relatórios enviados.' },
+};
+export const cleanRole = (v: unknown): Role => (v === 'master' || v === 'aprovador' || v === 'visualizador' ? v : v === 'editor' || v === 'membro' ? 'editor' : 'visualizador');
+export const nivel = (r: Role | undefined) => (r ? ROLES.indexOf(r) + 1 : 0);
 export interface Perfil { uid: string; email: string; name: string; provider: string; status: Status; role: Role; createdAt: string }
 export const cleanPerfil = (uid: string, d: any): Perfil => ({
   uid, email: s(d?.email), name: s(d?.name), provider: s(d?.provider), createdAt: s(d?.createdAt),
   status: (['pendente', 'ativo', 'bloqueado'].includes(d?.status) ? d.status : 'pendente') as Status,
-  role: (d?.role === 'master' ? 'master' : 'membro') as Role,
+  role: cleanRole(d?.role),
 });
+
+/** O que cada perfil pode fazer (as mesmas regras valem no servidor, em firestore.rules). */
+export interface Permissoes {
+  nivel: number; criar: boolean; aprovar: boolean;
+  editar: (r: Relatorio | null) => boolean; excluir: (r: Relatorio | null) => boolean;
+}
+export function permissoes(p: Perfil | null): Permissoes {
+  const nv = p && p.status === 'ativo' ? nivel(p.role) : 0, uid = p?.uid;
+  const aberto = (r: Relatorio) => r.origem !== 'envio-antigo' && r.status !== 'enviado';
+  const meu = (r: Relatorio) => r.createdBy.uid === uid;
+  return {
+    nivel: nv, criar: nv >= 2, aprovar: nv >= 3,
+    editar: r => !!r && aberto(r) && (nv >= 3 || (nv === 2 && meu(r))),
+    excluir: r => !!r && r.origem === 'relatorio' && (nv === 4 || (aberto(r) && (nv === 3 || (nv === 2 && meu(r))))),
+  };
+}
 
 type Access = 'loading' | 'signedOut' | 'unverified' | 'checking' | 'pending' | 'blocked' | 'ok' | 'error';
 export type Resultado = { ok: true; n?: number } | { ok: false; conflito: { n: number; nome: string; em: string } };
-export interface NovoRelatorio { titulo: string; data: string; ref: number; base: string /* id do relatório, 'excel', 'branco' ou 'area-antiga' */; estado?: ReportState; arquivo?: string }
+export interface NovoRelatorio { titulo: string; data: string; ref: number; modelo?: string; base: string /* id do relatório, 'excel', 'branco' ou 'area-antiga' */; estado?: ReportState; arquivo?: string }
 
 interface Ctx {
-  user: User | null; access: Access; perfil: Perfil | null; isMaster: boolean; recheck: () => Promise<void>;
+  user: User | null; access: Access; perfil: Perfil | null; isMaster: boolean; pode: Permissoes; recheck: () => Promise<void>;
   relatorios: Relatorio[]; listaPronta: boolean;
   /** Relatório em que tenho alterações ainda não salvas como versão (se houver). */
   pendente: string | null;
@@ -93,7 +127,12 @@ interface Ctx {
   abrir: (rid: string, versao?: number | null) => Promise<void>;
   update: (fn: (d: ReportState) => void) => void; replace: (s: ReportState) => void;
   salvarVersao: (nota: string, forcar?: boolean) => Promise<Resultado>;
-  enviar: (nota: string) => Promise<Resultado>;
+  /** Rascunho → em aprovação. */
+  pedirAprovacao: (nota: string) => Promise<Resultado>;
+  /** Em aprovação → rascunho (devolver para ajustes). */
+  devolver: (nota: string) => Promise<Resultado>;
+  /** Em aprovação → enviado (só aprovador e master). */
+  aprovar: (nota: string) => Promise<Resultado>;
   descartar: () => Promise<void>;
   restaurar: (v: Versao) => Promise<void>;
   criar: (o: NovoRelatorio) => Promise<string>;
@@ -127,6 +166,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const latest = useRef(S);
   const ctxRef = useRef({ rid: null as string | null, base: 0, alterado: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const perfilRef = useRef<Perfil | null>(null);
+  useEffect(() => { perfilRef.current = perfil; }, [perfil]);
 
   /* ---------- acesso ---------- */
   const evaluate = useCallback(async (u: User | null) => {
@@ -144,7 +185,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try { const i = await getDoc(doc(db, 'invites', email)); if (i.exists()) inv = i.data(); } catch {}
         await setDoc(ref, {
           email, name: u.displayName || email.split('@')[0], provider: isPassword ? 'senha' : 'google', createdAt: new Date().toISOString(),
-          status: inv ? 'ativo' : 'pendente', role: inv?.role === 'master' ? 'master' : 'membro',
+          status: inv ? 'ativo' : 'pendente', role: inv ? cleanRole(inv.role) : 'visualizador',
         });
       }
       perfilUnsub.current = onSnapshot(ref, snapP => {
@@ -162,15 +203,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [evaluate]);
 
   /* ---------- listas ---------- */
+  const nv = perfil && perfil.status === 'ativo' ? nivel(perfil.role) : 0;
+  const editorOuMais = nv >= 2;
   useEffect(() => {
-    if (access !== 'ok') return;
-    const u1 = onSnapshot(query(collection(db, 'relatorios'), orderBy('updatedAt', 'desc'), limit(500)),
-      q => { setRels(q.docs.map(d => cleanRel(d.id, d.data()))); setListaPronta(true); }, () => setListaPronta(true));
+    if (access !== 'ok' || !nv) return;
+    // Visualizador só pode ler os enviados: a consulta precisa pedir só eles.
+    const qRel = editorOuMais ? query(collection(db, 'relatorios'), orderBy('updatedAt', 'desc'), limit(500)) : query(collection(db, 'relatorios'), where('status', '==', 'enviado'), limit(500));
+    const u1 = onSnapshot(qRel, q => { setRels(q.docs.map(d => cleanRel(d.id, d.data()))); setListaPronta(true); }, () => setListaPronta(true));
     const u2 = onSnapshot(query(collection(db, 'reports'), orderBy('savedAt', 'desc'), limit(500)), q => setAntigos(q.docs.map(d => legadoEnvio(d.id, d.data()))), () => {});
-    const u3 = onSnapshot(collection(db, 'rascunhos'), q => setRascAntigos(q.docs.map(d => legadoRascunho(d.id, d.data())).filter((x): x is Relatorio => !!x)), () => {});
-    const u4 = user ? onSnapshot(doc(db, 'drafts', user.uid), d => { const x = d.data(); setPendente(x && x.alterado && x.rid ? String(x.rid) : null); setAreaAntiga(!!(x && !x.rid && x.state)); }, () => {}) : () => {};
+    const u3 = editorOuMais ? onSnapshot(collection(db, 'rascunhos'), q => setRascAntigos(q.docs.map(d => legadoRascunho(d.id, d.data())).filter((x): x is Relatorio => !!x)), () => {}) : () => {};
+    const u4 = user && editorOuMais ? onSnapshot(doc(db, 'drafts', user.uid), d => { const x = d.data(); setPendente(x && x.alterado && x.rid ? String(x.rid) : null); setAreaAntiga(!!(x && !x.rid && x.state)); }, () => {}) : () => {};
     return () => { u1(); u2(); u3(); u4(); };
-  }, [access, user]);
+  }, [access, user, nv, editorOuMais]);
   const relatorios = useMemo(() => [...rels, ...rascAntigos, ...antigos], [rels, rascAntigos, antigos]);
   const meta = useMemo(() => (rid ? relatorios.find(r => r.id === rid) || null : null), [rid, relatorios]);
 
@@ -206,12 +250,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const abrir = useCallback(async (r: string, versao: number | null = null) => {
     if (!user) return;
     setReady(false); setVendoVersao(versao);
-    const m = await getDoc(doc(db, 'relatorios', r));
-    if (!m.exists()) { setRid(r); setReady(true); return; }
+    let m;
+    try { m = await getDoc(doc(db, 'relatorios', r)); } catch { m = null; }
+    if (!m || !m.exists()) { setRid(r); setReady(true); return; }
     const mt = cleanRel(r, m.data());
     if (versao != null) { definir(r, await versaoState(r, versao), versao, false); setReady(true); return; }
     let st: ReportState | null = null, b = mt.versaoAtual, alt = false;
-    if (mt.status === 'elaboracao') {
+    if (permissoes(perfilRef.current).editar(mt)) {
       const d = await getDoc(doc(db, 'drafts', user.uid));
       const dd = d.exists() ? d.data() : null;
       if (dd && dd.rid === r && dd.alterado) { st = cleanState(dd.state); b = n(dd.base) || mt.versaoAtual; alt = true; }
@@ -256,13 +301,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return res;
   }, [gravarVersao, gravarDraft]);
 
-  const enviar = useCallback(async (nota: string) => {
+  const mudarStatus = useCallback(async (status: StatusRel, nota: string, padrao: string) => {
     const r = ctxRef.current.rid; if (!r) throw new Error('Nenhum relatório aberto.');
     const st = latest.current, agora = new Date().toISOString();
-    const res = await gravarVersao(r, st, nota || 'Versão enviada', { status: 'enviado', enviadoAt: agora, enviadoBy: quem(), nota }, false);
+    const extra: Record<string, unknown> = { status, nota };
+    if (status === 'enviado') { extra.enviadoAt = agora; extra.enviadoBy = quem(); }
+    const res = await gravarVersao(r, st, nota || padrao, extra, false);
     if (res.ok) { definir(r, st, res.n!, false); gravarDraft(st, true); }
     return res;
   }, [gravarVersao, gravarDraft, quem]);
+  const pedirAprovacao = useCallback((nota: string) => mudarStatus('aprovacao', nota, 'Enviado para aprovação'), [mudarStatus]);
+  const devolver = useCallback((nota: string) => mudarStatus('rascunho', nota, 'Devolvido para ajustes'), [mudarStatus]);
+  const aprovar = useCallback((nota: string) => mudarStatus('enviado', nota, 'Aprovado e enviado'), [mudarStatus]);
 
   const descartar = useCallback(async () => {
     const r = ctxRef.current.rid; if (!r) return;
@@ -296,7 +346,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const id = 'r' + Date.now().toString(36), agora = new Date().toISOString(), eu = quem();
     const b = writeBatch(db);
     b.set(doc(db, 'relatorios', id), {
-      titulo: o.titulo, status: 'elaboracao', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, kpi: kpiDe(st),
+      titulo: o.titulo, modelo: o.modelo || MODELO_PADRAO, status: 'rascunho', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, kpi: kpiDe(st),
       createdAt: agora, createdBy: eu, updatedAt: agora, updatedBy: eu, versaoAtual: 1, enviadoAt: '', enviadoBy: { uid: '', name: '' }, nota: '',
       baseDe: o.base,
     });
@@ -315,14 +365,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return q.docs.map(d => ({ n: n(d.data().n) || 0, at: s(d.data().at), by: autor(d.data().by), nota: s(d.data().nota), state: d.data().state }));
   }, []);
 
-  const somenteLeitura = !!(meta && meta.status === 'enviado') || vendoVersao != null;
+  const pode = useMemo(() => permissoes(perfil), [perfil]);
+  const somenteLeitura = !pode.editar(meta) || vendoVersao != null;
 
   const value = useMemo<Ctx>(() => ({
-    user, access, perfil, isMaster: perfil?.role === 'master' && perfil.status === 'ativo', recheck,
+    user, access, perfil, isMaster: pode.nivel === 4, pode, recheck,
     relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
-    abrir, update, replace, salvarVersao, enviar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe,
-  }), [user, access, perfil, recheck, relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
-    abrir, update, replace, salvarVersao, enviar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe]);
+    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe,
+  }), [user, access, perfil, pode, recheck, relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
+    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 

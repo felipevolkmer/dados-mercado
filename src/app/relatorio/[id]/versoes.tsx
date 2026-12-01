@@ -10,7 +10,7 @@ import { Tag, quando } from '@/components/Meta';
 
 export default function Versoes() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { carregarVersoes, meta, user, restaurar, vendoVersao, alterado } = useApp();
+  const { carregarVersoes, meta, user, restaurar, vendoVersao, alterado, pode } = useApp();
   const { width } = useWindowDimensions();
   const narrow = width < 720;
   const [lista, setLista] = useState<Versao[] | null>(null);
@@ -24,7 +24,7 @@ export default function Versoes() {
   }, [id, versaoAtual, carregarVersoes]);
 
   if (!lista || !meta) return <Center><Spinner /></Center>;
-  const editavel = meta.status === 'elaboracao' && vendoVersao == null;
+  const editavel = pode.editar(meta) && vendoVersao == null;
 
   return (
     <ScrollView contentContainerStyle={{ padding: narrow ? 14 : 28, paddingBottom: 64, alignItems: 'center' }}>

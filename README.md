@@ -8,13 +8,28 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 
 | Aba | Conteúdo |
 | --- | --- |
-| **Relatórios** (página inicial) | **+ Novo relatório** (pede título, data dd/mm/aaaa, mês da receita realizada e de onde vêm os dados: o último report enviado ou uma planilha Excel no formato do modelo). Lista **Em elaboração**, com quem criou e quem modificou por último, e **Enviados**, agrupados por mês, com indicadores e evolução do desvio. |
-| **Relatório › Relatório** | O report final com resumo ao lado. Toque num parágrafo para ajustar a redação. Botões **Baixar PDF**, **Salvar versão** e **Enviar** (enviar trava o relatório). |
+| **Relatórios** (página inicial) | Cards dos **modelos** de relatório (hoje, o Report Mercado; os próximos entram ao lado) e uma tabela com todos os relatórios: status, quem criou, quem modificou por último e data. Filtros por status, modelo e “criados por mim”, busca e paginação. **+ Novo relatório** pede título, data dd/mm/aaaa, mês da receita realizada e de onde vêm os dados (último report enviado ou planilha Excel no layout do modelo). |
+| **Relatório › Relatório** | O report final com resumo ao lado. Toque num parágrafo para ajustar a redação. Botões conforme o perfil e o status: **Baixar PDF**, **Salvar versão**, **Enviar para aprovação**, **Devolver**, **Aprovar e enviar** e **Excluir**. |
 | **Relatório › Dados** | Sete etapas: parâmetros, mercado, receita, clima, indústria, anomalia climática e fechamento. Na web, aceita colar colunas do Excel. |
 | **Relatório › Versões** | Todas as versões salvas (v1, v2…), com autor, data, nota e indicadores. Ver, baixar PDF ou restaurar qualquer uma (restaurar cria uma versão nova). |
-| **Usuários** | Só para o master. Aprova ou recusa cadastros, bloqueia e reativa contas, define quem é master e convida pessoas por e-mail. |
+| **Usuários** | Só para o master. Aprova ou recusa cadastros, bloqueia e reativa contas, define o perfil de cada pessoa e convida por e-mail. |
 
-Todos os membros editam qualquer relatório em elaboração. As alterações ficam numa área de trabalho pessoal (salva sozinha) até a pessoa clicar em **Salvar versão**. Se outra pessoa salvou uma versão nesse meio-tempo, o app avisa e a nova versão entra depois da dela, sem apagar nada.
+### Fluxo e perfis
+
+`Rascunho` → **Enviar para aprovação** → `Em aprovação` → **Aprovar e enviar** → `Enviado` (travado). Em aprovação, o aprovador pode **Devolver** para rascunho.
+
+| Perfil | Pode |
+| --- | --- |
+| **Visualizador** | Ver e baixar os relatórios enviados. |
+| **Editor** | O anterior + criar relatórios e editar os próprios em rascunho ou em aprovação (e excluí-los). |
+| **Aprovador** | O anterior + editar relatórios de outros em rascunho ou em aprovação e aprovar para envio. |
+| **Master** | O anterior + gerenciar usuários e excluir relatórios já enviados. |
+
+Relatórios enviados não são editados por ninguém. As alterações ficam numa área de trabalho pessoal (salva sozinha) até a pessoa clicar em **Salvar versão**; se outra pessoa salvou uma versão nesse meio-tempo, o app avisa e a nova versão entra depois da dela. As mesmas regras valem no servidor (`firestore.rules`). Contas do formato anterior com perfil `membro` valem como editor; relatórios com status `elaboracao` valem como rascunho.
+
+### Modelos
+
+Os modelos ficam em `src/modelos/index.ts`. Cada um declara nome, descrição, estado vazio, leitura e geração da planilha Excel (layout fixo) e o HTML do PDF. Para um novo modelo: criar os arquivos dele (estado, cálculos, gráficos, planilha, PDF e telas de dados) e registrá-lo em `MODELOS`; ele passa a aparecer nos cards da página inicial e em “Novo relatório”. Cada relatório guarda o `modelo` a que pertence.
 
 O app não traz dados prontos: um relatório novo parte do último enviado ou de uma planilha importada. A planilha modelo (abas Parâmetros, Mercado, Receita, Clima, Indústria e Textos) é gerada e lida em `src/lib/planilha.ts`. Cálculos e textos automáticos ficam em `src/lib/model.ts`; gráficos em `src/lib/charts.ts`.
 
@@ -41,14 +56,14 @@ firebase.json      Firestore + Hosting
 
 | Coleção | Uso |
 | --- | --- |
-| `users/{uid}` | Perfil de cada conta: nome, e-mail, método de login, status (`pendente`, `ativo`, `bloqueado`) e perfil (`membro`, `master`). |
+| `users/{uid}` | Perfil de cada conta: nome, e-mail, método de login, status (`pendente`, `ativo`, `bloqueado`) e perfil (`visualizador`, `editor`, `aprovador`, `master`). |
 | `invites/{email}` | Convites feitos pelo master. Quem tem convite entra ativo no primeiro login. |
-| `relatorios/{id}` | Cada relatório: título, status (`elaboracao`, `enviado`), data, indicadores, versão atual, quem criou, quem modificou por último e quem enviou. |
+| `relatorios/{id}` | Cada relatório: título, modelo, status (`rascunho`, `aprovacao`, `enviado`), data, indicadores, versão atual, quem criou, quem modificou por último e quem enviou. |
 | `relatorios/{id}/versoes/{n}` | Versões numeradas, com autor, data, nota e o estado completo. Nunca são alteradas nem apagadas. |
 | `drafts/{uid}` | Área de trabalho de cada pessoa: alterações ainda não salvas como versão (salva sozinha). |
 | `rascunhos/{id}`, `reports/{id}` | Coleções da versão anterior do app. Continuam visíveis na lista e podem ser convertidas em relatório. |
 
-Login por **Google** ou **e-mail e senha** (com confirmação do e-mail). Quem se cadastra fica pendente até o master aprovar na página Usuários. As regras em `firestore.rules` garantem isso no servidor: só contas com e-mail verificado e status `ativo` leem ou gravam dados, e só o master altera outros usuários.
+Login por **Google** ou **e-mail e senha** (com confirmação do e-mail). Quem se cadastra fica pendente, como visualizador, até o master aprovar na página Usuários. As regras em `firestore.rules` garantem isso no servidor: só contas com e-mail verificado e status `ativo` leem dados, cada perfil só grava o que pode, e só o master altera outros usuários.
 
 ## Projeto Firebase já criado
 

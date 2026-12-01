@@ -1,10 +1,10 @@
-// Gestão de usuários: aprovar cadastros, bloquear, definir perfil e convidar por e-mail.
+// Gestão de usuários: aprovar cadastros, bloquear, definir o perfil (visualizador, editor, aprovador, master) e convidar.
 // Visível e permitido apenas para o usuário master (também garantido em firestore.rules).
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { Perfil, Role, Status, cleanPerfil, useApp } from '@/lib/store';
+import { Perfil, ROLES, ROLE_INFO, Role, Status, cleanPerfil, cleanRole, useApp } from '@/lib/store';
 import { fmtD } from '@/lib/model';
 import { Btn, Card, Center, Spinner, c, font, st } from '@/components/ui';
 
@@ -25,6 +25,19 @@ const Stat = ({ l, v, last }: { l: string; v: number; last?: boolean }) => (
     <Text style={{ fontFamily: font, fontSize: 24, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
   </View>
 );
+/** Seletor dos 4 perfis. */
+function Perfis({ value, onChange, disabled }: { value: Role; onChange: (r: Role) => void; disabled?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderColor: c.line, borderRadius: 9, padding: 3, backgroundColor: c.surf2, opacity: disabled ? 0.5 : 1 }}>
+      {ROLES.map(r => (
+        <Pressable key={r} disabled={disabled} onPress={() => onChange(r)} accessibilityRole="radio" accessibilityState={{ checked: value === r }} accessibilityLabel={`${ROLE_INFO[r].l}: ${ROLE_INFO[r].d}`}
+          style={[{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 }, value === r && { backgroundColor: r === 'master' ? c.navy : c.surf, borderWidth: 1, borderColor: r === 'master' ? c.navy : c.line }]}>
+          <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13, color: value === r ? (r === 'master' ? '#fff' : c.ink) : c.mute }}>{ROLE_INFO[r].l}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
 export default function Usuarios() {
   const { isMaster, user } = useApp();
@@ -37,12 +50,12 @@ export default function Usuarios() {
   const [armed, setArmed] = useState('');
   const [err, setErr] = useState('');
   const [novo, setNovo] = useState('');
-  const [novoRole, setNovoRole] = useState<Role>('membro');
+  const [novoRole, setNovoRole] = useState<Role>('editor');
 
   useEffect(() => {
     if (!isMaster) return;
     const u1 = onSnapshot(collection(db, 'users'), s => setUsers(s.docs.map(d => cleanPerfil(d.id, d.data()))), () => setErr('Não foi possível carregar os usuários.'));
-    const u2 = onSnapshot(collection(db, 'invites'), s => setConvites(s.docs.map(d => ({ email: d.id, role: d.data().role === 'master' ? 'master' : 'membro', createdAt: String(d.data().createdAt || ''), by: String(d.data().by || '') }))), () => {});
+    const u2 = onSnapshot(collection(db, 'invites'), s => setConvites(s.docs.map(d => ({ email: d.id, role: cleanRole(d.data().role), createdAt: String(d.data().createdAt || ''), by: String(d.data().by || '') }))), () => {});
     return () => { u1(); u2(); };
   }, [isMaster]);
 
@@ -81,7 +94,7 @@ export default function Usuarios() {
       <View style={{ width: '100%', maxWidth: 1040, gap: 16 }}>
         <View style={{ gap: 4 }}>
           <Text style={[st.h2, { fontSize: 28 }]}>Usuários</Text>
-          <Text style={st.muted}>Aprove cadastros, bloqueie acessos e defina quem é master. Contas convidadas entram liberadas no primeiro login.</Text>
+          <Text style={st.muted}>Aprove cadastros, bloqueie acessos e defina o perfil de cada pessoa. Contas convidadas entram liberadas no primeiro login.</Text>
         </View>
 
         <Card style={{ overflow: 'hidden' }}>
@@ -121,7 +134,7 @@ export default function Usuarios() {
                       <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '600', color: c.ink }}>{u.name || u.email}</Text>
                       {me ? <Tag fg={c.navy} bg="#e8eef4">você</Tag> : null}
                       <Tag fg={STATUS[u.status].fg} bg={STATUS[u.status].bg}>{STATUS[u.status].l}</Tag>
-                      {u.role === 'master' ? <Tag fg="#fff" bg={c.navy}>Master</Tag> : null}
+                      <Tag fg={u.role === 'master' ? '#fff' : c.navy} bg={u.role === 'master' ? c.navy : '#e8eef4'}>{ROLE_INFO[u.role].l}</Tag>
                     </View>
                     <Text style={[st.muted, { fontSize: 13 }]}>{u.email} · {u.provider === 'senha' ? 'e-mail e senha' : 'Google'} · desde {fmtD(u.createdAt)}</Text>
                   </View>
@@ -133,9 +146,8 @@ export default function Usuarios() {
                       <Btn small kind={armed === 'rec' + u.uid ? 'danger' : 'sec'} label={armed === 'rec' + u.uid ? 'Confirmar recusa' : 'Recusar'} onPress={() => arm('rec' + u.uid, () => setStatus(u, 'bloqueado'))} />
                     </> : null}
                     {u.status === 'ativo' ? <>
-                      {u.role === 'membro'
-                        ? <Btn small label={armed === 'mst' + u.uid ? 'Confirmar master' : 'Tornar master'} kind={armed === 'mst' + u.uid ? 'pri' : 'sec'} onPress={() => arm('mst' + u.uid, () => setRole(u, 'master'))} />
-                        : <Btn small label="Remover master" disabled={lastMaster} onPress={() => setRole(u, 'membro')} />}
+                      <Perfis value={u.role} disabled={lastMaster} onChange={r => { if (r === u.role) return; if (r === 'master') arm('mst' + u.uid, () => setRole(u, r)); else setRole(u, r); }} />
+                      {armed === 'mst' + u.uid ? <Btn small kind="pri" label="Confirmar master" onPress={() => { setArmed(''); setRole(u, 'master'); }} /> : null}
                       <Btn small kind={armed === 'blq' + u.uid ? 'danger' : 'sec'} disabled={lastMaster} label={armed === 'blq' + u.uid ? 'Confirmar bloqueio' : 'Bloquear'} onPress={() => arm('blq' + u.uid, () => setStatus(u, 'bloqueado'))} />
                     </> : null}
                     {u.status === 'bloqueado' ? <Btn small label="Reativar" onPress={() => setStatus(u, 'ativo')} /> : null}
@@ -153,13 +165,7 @@ export default function Usuarios() {
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <TextInput value={novo} onChangeText={setNovo} placeholder="nome@empresa.com.br" autoCapitalize="none" keyboardType="email-address" placeholderTextColor="#98a3ad" onSubmitEditing={convidar} style={[st.inp, { flexGrow: 1, minWidth: 220 }]} />
-            <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.line, borderRadius: 9, padding: 3, backgroundColor: c.surf2 }}>
-              {(['membro', 'master'] as Role[]).map(r => (
-                <Pressable key={r} onPress={() => setNovoRole(r)} style={[{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 7 }, novoRole === r && { backgroundColor: c.surf, borderWidth: 1, borderColor: c.line }]}>
-                  <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13.5, color: novoRole === r ? c.ink : c.mute }}>{r === 'master' ? 'Master' : 'Membro'}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Perfis value={novoRole} onChange={setNovoRole} />
             <Btn kind="pri" label="Convidar" onPress={convidar} />
           </View>
           {convites.length ? (
@@ -169,7 +175,7 @@ export default function Usuarios() {
                 return (
                   <View key={cv.email} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, flexWrap: 'wrap' }}>
                     <Text style={[st.p, { fontSize: 14, flexShrink: 1 }]}>{cv.email}</Text>
-                    <Tag fg={cv.role === 'master' ? '#fff' : c.navy} bg={cv.role === 'master' ? c.navy : '#e8eef4'}>{cv.role === 'master' ? 'Master' : 'Membro'}</Tag>
+                    <Tag fg={cv.role === 'master' ? '#fff' : c.navy} bg={cv.role === 'master' ? c.navy : '#e8eef4'}>{ROLE_INFO[cv.role].l}</Tag>
                     <Tag fg={usado ? c.pos : '#9a5b14'} bg={usado ? '#e3f3f0' : '#fbeee2'}>{usado ? 'Já cadastrado' : 'Aguardando primeiro login'}</Tag>
                     <View style={{ marginLeft: 'auto' }}>
                       <Btn small kind={armed === 'inv' + cv.email ? 'danger' : 'ghost'} label={armed === 'inv' + cv.email ? 'Confirmar' : 'Remover convite'} onPress={() => arm('inv' + cv.email, () => act(() => deleteDoc(doc(db, 'invites', cv.email))))} />
@@ -179,6 +185,12 @@ export default function Usuarios() {
               })}
             </View>
           ) : null}
+        </Card>
+
+        <Card style={{ padding: 18, gap: 8 }}>
+          <Text style={{ fontFamily: font, fontSize: 17, fontWeight: '600', color: c.ink }}>Perfis de acesso</Text>
+          {ROLES.map(r => <Text key={r} style={[st.p, { fontSize: 14 }]}><Text style={{ fontWeight: '700' }}>{ROLE_INFO[r].l}:</Text> {ROLE_INFO[r].d}</Text>)}
+          <Text style={[st.muted, { fontSize: 12.5 }]}>Novos cadastros entram como visualizador, pendentes de aprovação.</Text>
         </Card>
 
         <Text style={[st.muted, { fontSize: 12.5 }]}>Contas não são apagadas pelo app: bloquear tira o acesso aos dados na hora. Para excluir uma conta de vez, use o console do Firebase (Authentication → Usuários).</Text>
