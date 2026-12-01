@@ -106,7 +106,7 @@ export function permissoes(p: Perfil | null): Permissoes {
   return {
     nivel: nv, criar: nv >= 2, aprovar: nv >= 3,
     editar: r => !!r && aberto(r) && (nv >= 3 || (nv === 2 && meu(r))),
-    excluir: r => !!r && r.origem === 'relatorio' && (nv === 4 || (aberto(r) && (nv === 3 || (nv === 2 && meu(r))))),
+    excluir: r => !!r && r.origem !== 'rascunho-antigo' && (nv === 4 || r.origem === 'relatorio' && (aberto(r) && (nv === 3 || (nv === 2 && meu(r))))),
   };
 }
 
@@ -167,6 +167,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const ctxRef = useRef({ rid: null as string | null, base: 0, alterado: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const perfilRef = useRef<Perfil | null>(null);
+  const antigosRef = useRef<Relatorio[]>([]);
   useEffect(() => { perfilRef.current = perfil; }, [perfil]);
 
   /* ---------- acesso ---------- */
@@ -215,6 +216,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const u4 = user && editorOuMais ? onSnapshot(doc(db, 'drafts', user.uid), d => { const x = d.data(); setPendente(x && x.alterado && x.rid ? String(x.rid) : null); setAreaAntiga(!!(x && !x.rid && x.state)); }, () => {}) : () => {};
     return () => { u1(); u2(); u3(); u4(); };
   }, [access, user, nv, editorOuMais]);
+  useEffect(() => { antigosRef.current = antigos; }, [antigos]);
   const relatorios = useMemo(() => [...rels, ...rascAntigos, ...antigos], [rels, rascAntigos, antigos]);
   const meta = useMemo(() => (rid ? relatorios.find(r => r.id === rid) || null : null), [rid, relatorios]);
 
@@ -252,7 +254,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setReady(false); setVendoVersao(versao);
     let m;
     try { m = await getDoc(doc(db, 'relatorios', r)); } catch { m = null; }
-    if (!m || !m.exists()) { setRid(r); setReady(true); return; }
+    if (!m || !m.exists()) {
+      // Envio do formato antigo: abre só para leitura, com o estado salvo nele.
+      const leg = antigosRef.current.find(x => x.id === r);
+      if (leg) definir(r, cleanState(leg.state), leg.versaoAtual, false); else setRid(r);
+      setReady(true); return;
+    }
     const mt = cleanRel(r, m.data());
     if (versao != null) { definir(r, await versaoState(r, versao), versao, false); setReady(true); return; }
     let st: ReportState | null = null, b = mt.versaoAtual, alt = false;
@@ -358,7 +365,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return id;
   }, [relatorios, estadoDe, quem, user]);
 
-  const excluir = useCallback(async (r: string) => { await deleteDoc(doc(db, 'relatorios', r)); }, []);
+  const excluir = useCallback(async (r: string) => {
+    const leg = antigosRef.current.some(x => x.id === r);
+    await deleteDoc(doc(db, leg ? 'reports' : 'relatorios', r));
+  }, []);
 
   const carregarVersoes = useCallback(async (r: string) => {
     const q = await getDocs(query(collection(db, 'relatorios', r, 'versoes'), orderBy('n', 'desc'), limit(200)));

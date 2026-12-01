@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { nf, parseNum, N } from '@/lib/model';
 
@@ -110,6 +110,38 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         </Pressable>
       </Pressable>
     </Modal>
+  );
+}
+
+/** Lista suspensa: botão com o valor escolhido; abre as opções logo abaixo dele. */
+export function Dropdown<T extends string>({ value, options, onChange, label, minWidth = 150 }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void; label: string; minWidth?: number }) {
+  const ref = React.useRef<any>(null);
+  const [pos, setPos] = useState<{ x: number; y: number; w: number } | null>(null);
+  const atual = options.find(o => o.v === value);
+  const abrir = () => ref.current?.measureInWindow((x: number, y: number, w: number, h: number) => setPos({ x, y: y + h + 4, w: Math.max(w, minWidth) }));
+  return (
+    <>
+      <Pressable ref={ref} onPress={abrir} accessibilityRole="button" accessibilityLabel={`${label}: ${atual?.l ?? ''}`}
+        style={[st.inp, { minWidth, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingRight: 10 }, value !== options[0]?.v && { borderColor: c.navy }]}>
+        <Text numberOfLines={1} style={{ fontFamily: font, fontSize: 14, color: c.ink, fontWeight: value !== options[0]?.v ? '600' : '400', flexShrink: 1 }}>{atual?.l ?? label}</Text>
+        <Text style={{ color: c.mute, fontSize: 11 }}>▼</Text>
+      </Pressable>
+      <Modal visible={!!pos} transparent onRequestClose={() => setPos(null)}>
+        <Pressable style={{ flex: 1 }} onPress={() => setPos(null)}>
+          {pos ? (
+            <View style={[st.card, { position: 'absolute', left: pos.x, top: pos.y, width: pos.w, maxHeight: 320, paddingVertical: 4, overflow: 'hidden' }]}>
+              <ScrollView>
+                {options.map(o => (
+                  <Pressable key={o.v} onPress={() => { onChange(o.v); setPos(null); }} style={({ hovered }: any) => [{ paddingHorizontal: 12, paddingVertical: 9 }, hovered && { backgroundColor: c.surf2 }, o.v === value && { backgroundColor: '#eef3f8' }]}>
+                    <Text style={{ fontFamily: font, fontSize: 14, color: c.ink, fontWeight: o.v === value ? '600' : '400' }}>{o.l}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
