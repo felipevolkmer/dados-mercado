@@ -15,7 +15,7 @@ const SECS: { id: SecId; t: string }[] = [
 
 export default function Dados() {
   const { S, update } = useApp();
-  const params = useLocalSearchParams<{ s?: string }>();
+  const params = useLocalSearchParams<{ s?: string; id: string }>();
   const idxOf = (s?: string) => Math.max(0, SECS.findIndex(x => x.id === s));
   const [cur, setCur] = useState(() => idxOf(params.s));
   const [lastParam, setLastParam] = useState(params.s);
@@ -88,7 +88,7 @@ export default function Dados() {
           )}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
             {cur > 0 ? <Btn label={`← ${SECS[cur - 1].t}`} onPress={() => setCur(cur - 1)} /> : <View />}
-            {cur < SECS.length - 1 ? <Btn label={`${SECS[cur + 1].t} →`} onPress={() => setCur(cur + 1)} /> : <Btn label="Ver relatório →" kind="pri" onPress={() => router.push('/')} />}
+            {cur < SECS.length - 1 ? <Btn label={`${SECS[cur + 1].t} →`} onPress={() => setCur(cur + 1)} /> : <Btn label="Ver relatório →" kind="pri" onPress={() => router.push({ pathname: '/relatorio/[id]', params: { id: params.id } })} />}
           </View>
         </View>
       </View>

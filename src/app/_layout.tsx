@@ -11,7 +11,6 @@ import { db } from '@/lib/firebase';
 import { Login, Verify, Waiting } from '@/components/Auth';
 import { Btn, Center, c, font, st } from '@/components/ui';
 import { Logo } from '@/components/Logo';
-import { MF, fmtD } from '@/lib/model';
 
 export default function Root() {
   return (
@@ -40,12 +39,12 @@ function Gate() {
   return <Shell />;
 }
 
-const TABS = [{ href: '/', label: 'Relatório' }, { href: '/dados', label: 'Dados' }, { href: '/historico', label: 'Histórico' }, { href: '/usuarios', label: 'Usuários' }] as const;
+const TABS = [{ href: '/', label: 'Relatórios' }, { href: '/usuarios', label: 'Usuários' }] as const;
 
 function Shell() {
   const path = usePathname();
   const { width } = useWindowDimensions();
-  const { S, history, user, saving, isMaster, perfil } = useApp();
+  const { user, isMaster, perfil } = useApp();
   const pend = usePendingCount(isMaster);
   const narrow = width < 640;
   const [menu, setMenu] = useState(false);
@@ -56,16 +55,15 @@ function Shell() {
           <Logo />
           <View>
             <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 16, color: c.ink }}>Dados Mercado</Text>
-            {!narrow ? <Text style={{ fontFamily: font, fontSize: 12.5, color: c.mute }}>Realizado até {MF[S.cfg.ref - 1]}/{S.cfg.ano} · {fmtD(S.cfg.data)}{saving ? ' · salvando…' : ''}</Text> : null}
+            {!narrow ? <Text style={{ fontFamily: font, fontSize: 12.5, color: c.mute }}>Report Mercado · Diretoria de Regulação</Text> : null}
           </View>
         </View>
         <View style={{ flexDirection: 'row', backgroundColor: c.surf2, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 3, order: narrow ? 3 : 0, width: narrow ? '100%' : undefined } as any}>
           {TABS.filter(t => t.href !== '/usuarios' || isMaster).map(t => {
-            const on = t.href === '/' ? path === '/' : path.startsWith(t.href);
+            const on = t.href === '/' ? !path.startsWith('/usuarios') : path.startsWith(t.href);
             return (
                 <Pressable key={t.href} accessibilityRole="link" onPress={() => router.navigate(t.href)} style={[{ paddingHorizontal: narrow ? 6 : 16, paddingVertical: 8, borderRadius: 7, flex: narrow ? 1 : undefined, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }, on && { backgroundColor: c.surf, borderWidth: 1, borderColor: c.line }]}>
                   <Text numberOfLines={1} style={{ fontFamily: font, fontWeight: '600', fontSize: narrow ? 13 : 14, color: on ? c.ink : c.mute }}>{t.label}</Text>
-                  {t.href === '/historico' && history.length ? <Text style={{ fontFamily: font, fontSize: 11, fontWeight: '700', color: '#fff', backgroundColor: c.navy, borderRadius: 99, paddingHorizontal: 6, overflow: 'hidden' }}>{history.length}</Text> : null}
                   {t.href === '/usuarios' && pend ? <Text style={{ fontFamily: font, fontSize: 11, fontWeight: '700', color: '#fff', backgroundColor: c.acc, borderRadius: 99, paddingHorizontal: 6, overflow: 'hidden' }}>{pend}</Text> : null}
                 </Pressable>
             );
