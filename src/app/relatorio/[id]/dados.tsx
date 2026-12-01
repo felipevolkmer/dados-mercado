@@ -127,7 +127,6 @@ function Parametros({ S, set }: { S: ReportState; set: SetFn }) {
         <Field label="Unidade do mercado" value={S.cfg.un} onChange={v => set('cfg.un', v)} />
         <Field label="Fonte das variáveis econômicas" value={S.cfg.fEcon} onChange={v => set('cfg.fEcon', v)} />
         <Field label="Fonte das variáveis climáticas" value={S.cfg.fClima} onChange={v => set('cfg.fClima', v)} />
-        <Field label="Classificação" value={S.cfg.classif} onChange={v => set('cfg.classif', v)} />
       </View>
       <Text style={st.lbl}>Realizado até</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
