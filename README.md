@@ -80,6 +80,8 @@ npm run deploy:web   # gera dist/ e publica no Hosting
 Depois, adicione o domínio do Hosting em **Authentication → Settings → Authorized domains** (os domínios `*.web.app` e `*.firebaseapp.com` já vêm liberados).
 
 ### Publicar no GitHub Pages
+A publicação é automática: depois que um pull request é aprovado e entra no `main`, o workflow **Publicar site** gera a versão web e atualiza o ramo `gh-pages`. Todo pull request passa antes pelo workflow **Checagens** (tipos, lint e build). Para gerar manualmente:
+
 ```bash
 npm run build:pages   # gera dist/ com o caminho /dados-mercado
 ```
