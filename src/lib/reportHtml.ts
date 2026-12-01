@@ -1,12 +1,13 @@
 // Documento HTML completo do relatório, usado para gerar o PDF.
-import { ReportState, MF, paragraphs, paraText, PKey } from './model';
+import { ReportState, MF, fmtD, paragraphs, paraText, PKey } from './model';
 import { chMerc, chRec, chDev, chClima, chInd } from './charts';
+import { LOGO_CELESC } from './logoCelesc';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const sup = (s: string) => esc(s).replace(/¹/g, '<sup>1</sup>').replace(/²/g, '<sup>2</sup>').replace(/\n/g, '<br>');
 
 const CSS = `
-@page{size:A4;margin:18mm 18mm 20mm}
+@page{size:A4;margin:12mm 18mm 18mm}
 body{margin:0;font:13.5px/1.6 Inter,Calibri,Arial,sans-serif;color:#1c2530}
 h1{font-size:19px;text-align:center;margin:0 0 18px}
 p{margin:0 0 11px;text-align:justify}
@@ -21,7 +22,10 @@ svg{width:100%;height:auto;display:block}
 sup{font-size:9px}
 .fn{border-top:1px solid #aab;width:180px;margin:24px 0 6px}
 .fns p{font-size:11px;line-height:1.4;margin:0 0 3px;text-align:left}
-.cls{text-align:center;font-size:11px;color:#5d6b78;margin-top:24px}
+table.pg{width:100%;border-collapse:collapse}table.pg>thead>tr>td,table.pg>tbody>tr>td{padding:0}
+.hdr{display:flex;align-items:center;justify-content:space-between;border-bottom:1.5px solid #f2a516;padding-bottom:2.5mm;margin-bottom:7mm}
+.hdr img{height:12mm;width:auto}
+.hdr div{text-align:right;font-size:10.5px;line-height:1.35;color:#5d6b78}.hdr b{display:block;color:#17324d;font-size:11.5px}
 `;
 
 export function reportHtml(S: ReportState) {
@@ -31,6 +35,7 @@ export function reportHtml(S: ReportState) {
   const imgs = S.anom.imgs.filter(i => i.src);
   const link = /^https:\/\//.test(S.ind.link) ? `<p><sup>2</sup> ${esc(S.ind.link)}</p>` : '';
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(S.cfg.titulo)}</title><style>${CSS}</style></head><body>
+<table class="pg"><thead><tr><td><div class="hdr"><img src="${LOGO_CELESC}" alt="Celesc"><div><b>Diretoria de Regulação</b>Report de ${esc(fmtD(S.cfg.data))}</div></div></td></tr></thead><tbody><tr><td>
 <h1>${esc(S.cfg.titulo)}</h1>
 ${p('p1')}
 <figure><h4>Faturamento de Energia (${esc(S.cfg.un)}) - Evolução</h4>${chMerc(S)}</figure>
@@ -45,6 +50,6 @@ ${p('p6')}
 <figure><h4>Produção industrial – Santa Catarina x Brasil | ${esc(S.ind.mes)}</h4><div class="lg"><span><i style="background:#1f77b4"></i>Santa Catarina</span><span><i style="background:#f28c28"></i>Brasil</span></div>${chInd(S)}<p class="src">* Mensal: variação contra o mês anterior, com ajuste sazonal.</p></figure>
 ${p('p7')}${p('p8')}
 <div class="fn"></div><div class="fns"><p><sup>1</sup> As variáveis econômicas são obtidas por meio da empresa ${esc(S.cfg.fEcon)} e as variáveis climáticas por meio da ${esc(S.cfg.fClima)}.</p>${link}</div>
-<div class="cls">Classificação: ${esc(S.cfg.classif)}</div>
+</td></tr></tbody></table>
 </body></html>`;
 }

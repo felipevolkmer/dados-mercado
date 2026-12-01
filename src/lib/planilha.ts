@@ -22,7 +22,6 @@ function abas(S: ReportState): Aba[] {
       ['Unidade do mercado', S.cfg.un],
       ['Fonte das variáveis econômicas', S.cfg.fEcon],
       ['Fonte das variáveis climáticas', S.cfg.fClima],
-      ['Classificação', S.cfg.classif],
       ['Anos no histórico climático', S.clima.n],
       ['Início do histórico climático', S.clima.ini],
       ['Carga diária disponível até (dd/mm/aaaa)', isoBr(S.txt.carga)],
@@ -154,7 +153,6 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
     if (texto(g('Unidade do mercado'))) S.cfg.un = texto(g('Unidade do mercado'));
     S.cfg.fEcon = texto(g('Fonte das variáveis econômicas'));
     S.cfg.fClima = texto(g('Fonte das variáveis climáticas'));
-    if (texto(g('Classificação'))) S.cfg.classif = texto(g('Classificação'));
     const n = numero(g('Anos no histórico climático')); if (n) S.clima.n = Math.round(n);
     const ini = numero(g('Início do histórico climático')); if (ini) S.clima.ini = Math.round(ini);
     S.txt.carga = data(g('Carga diária disponível até (dd/mm/aaaa)'));

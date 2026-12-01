@@ -15,9 +15,10 @@ export default function RelatorioLayout() {
   const path = usePathname();
   const { width } = useWindowDimensions();
   const narrow = width < 760;
-  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, enviar, descartar, saving } = useApp();
+  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, enviar, descartar, saving, isMaster, excluir } = useApp();
   const versao = v ? Number(v) : null;
-  const [modal, setModal] = useState<'' | 'salvar' | 'enviar' | 'descartar'>('');
+  const [modal, setModal] = useState<'' | 'salvar' | 'enviar' | 'descartar' | 'excluir'>('');
+  const [excluindo, setExcluindo] = useState(false);
   const [msg, setMsg] = useState('');
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500); };
 
@@ -55,10 +56,11 @@ export default function RelatorioLayout() {
                 {enviado ? ` · Enviado por ${quemFoi(meta.enviadoBy, user?.uid)} ${quando(meta.enviadoAt)}` : ''}
               </Text>
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: '100%' }}>
               <Btn label="Baixar PDF" onPress={() => exportPdf(S).catch(e => flash(e?.message || 'Não foi possível gerar o PDF.'))} />
               {!somenteLeitura ? <Btn label="Salvar versão" kind={alterado ? 'pri' : 'sec'} disabled={!alterado} onPress={() => setModal('salvar')} /> : null}
               {!somenteLeitura ? <Btn label="Enviar" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('enviar')} /> : null}
+              {isMaster && !enviado ? <Btn label="Excluir" kind="danger" onPress={() => setModal('excluir')} /> : null}
             </View>
           </View>
 
@@ -106,6 +108,21 @@ export default function RelatorioLayout() {
           if (!r.ok) throw new Error(`${r.conflito.nome} salvou a v${r.conflito.n} ${quando(r.conflito.em)}. Abra a versão mais nova antes de enviar.`);
           flash('Relatório enviado.');
         }} />
+      <Sheet open={modal === 'excluir'} onClose={() => !excluindo && setModal('')} title="Excluir relatório?">
+        <Text style={st.muted}>“{meta.titulo}” e suas {meta.versaoAtual} {meta.versaoAtual === 1 ? 'versão' : 'versões'} deixam de aparecer para toda a equipe. Não dá para desfazer.</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+          <Btn label="Cancelar" disabled={excluindo} onPress={() => setModal('')} />
+          <Btn label={excluindo ? 'Excluindo…' : 'Excluir relatório'} kind="danger" disabled={excluindo} onPress={async () => {
+            setExcluindo(true);
+            try {
+              if (alterado) await descartar();
+              await excluir(id);
+              setModal(''); router.replace('/');
+            } catch { flash('Não foi possível excluir.'); setModal(''); }
+            setExcluindo(false);
+          }} />
+        </View>
+      </Sheet>
       <Sheet open={modal === 'descartar'} onClose={() => setModal('')} title="Descartar alterações?">
         <Text style={st.muted}>Suas alterações não salvas serão apagadas e a tela volta para a v{meta.versaoAtual}.</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>

@@ -17,7 +17,7 @@ const dias = (a: string, b: string) => { const x = pDate(a), y = pDate(b); retur
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export default function Relatorios() {
-  const { relatorios, listaPronta, user, isMaster, pendente, areaAntiga, criar, excluir, estadoDe } = useApp();
+  const { relatorios, listaPronta, user, isMaster, pendente, criar, excluir, estadoDe } = useApp();
   const { width } = useWindowDimensions();
   const narrow = width < 720;
   const [novo, setNovo] = useState<{ base?: string } | null>(null);
@@ -111,12 +111,6 @@ export default function Relatorios() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, backgroundColor: '#fbeee2', borderColor: '#efc79f', borderWidth: 1, borderRadius: 10, padding: 12 }}>
             <Text style={[st.p, { fontSize: 14, flex: 1, minWidth: 220 }]}>Você tem alterações ainda não salvas em <Text style={{ fontWeight: '700' }}>“{pend.titulo}”</Text>.</Text>
             <Btn small kind="pri" label="Continuar editando" onPress={() => router.push({ pathname: '/relatorio/[id]', params: { id: pend.id } })} />
-          </View>
-        ) : null}
-        {areaAntiga && !relatorios.some(r => r.origem === 'relatorio' && r.createdBy.uid === user?.uid) ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, backgroundColor: '#eef3f8', borderColor: '#d3e0ec', borderWidth: 1, borderRadius: 10, padding: 12 }}>
-            <Text style={[st.p, { fontSize: 14, flex: 1, minWidth: 220 }]}>Os dados que estavam na sua área de trabalho (versão anterior do app) continuam guardados. Crie um relatório com eles para não perder nada.</Text>
-            <Btn small kind="pri" label="Criar relatório com esses dados" onPress={() => setNovo({ base: 'area-antiga' })} />
           </View>
         ) : null}
         {erro ? <Text style={{ color: c.neg, fontFamily: font }}>{erro}</Text> : null}
@@ -232,7 +226,6 @@ function NovoRelatorio({ aberto, baseInicial, onClose }: { aberto: boolean; base
     <Sheet open={aberto} onClose={onClose} title="Novo relatório">
       <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ gap: 12 }}>
         <Text style={st.lbl}>Usar os dados de</Text>
-        {baseInicial === 'area-antiga' ? <Opcao on={base === 'area-antiga'} onPress={() => setBase('area-antiga')} l="Minha área de trabalho anterior" d="Os dados que você vinha preenchendo antes desta versão do app." /> : null}
         {ultimo ? (
           <Opcao on={base === ultimo.id} onPress={() => { setBase(ultimo.id); setRef(ultimo.ref); }}
             l={`Último report enviado: ${ultimo.titulo}`}

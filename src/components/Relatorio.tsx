@@ -44,7 +44,6 @@ export function Paper({ S, editable, onEdit }: { S: ReportState; editable: boole
         <View style={{ borderTopWidth: 1, borderColor: '#aab', width: 180, marginTop: 24, marginBottom: 6 }} />
         <Text style={srcT}>¹ As variáveis econômicas são obtidas por meio da empresa {S.cfg.fEcon} e as variáveis climáticas por meio da {S.cfg.fClima}.</Text>
         {/^https:\/\//.test(S.ind.link) ? <Text style={[srcT, { color: '#1a4fa0' }]} onPress={() => Linking.openURL(S.ind.link)}>² {S.ind.link}</Text> : null}
-        <Text style={[srcT, { textAlign: 'center', marginTop: 24 }]}>Classificação: {S.cfg.classif}</Text>
       </View>
     </View>
   );
