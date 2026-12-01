@@ -131,24 +131,25 @@ function Para({ text, edited, editable, onSave }: { text: string; edited: boolea
   );
 }
 
+const KpiRow = ({ l, v, vt, d }: { l: string; v: string; vt?: number | null; d?: React.ReactNode }) => (
+  <View style={{ paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.line, flexGrow: 1, flexBasis: 170 }}>
+    <Text style={st.muted}>{l}</Text>
+    <Text style={[{ fontFamily: font, fontSize: 25, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }, tone(vt)]}>{v}</Text>
+    {d ? <View style={{ marginTop: 3 }}>{d}</View> : null}
+  </View>
+);
+
 function Resumo({ S }: { S: ReportState }) {
   const K = calc(S), Y = S.cfg.ano, r = S.cfg.ref, c2 = S.merc[2];
-  const Row = ({ l, v, vt, d }: { l: string; v: string; vt?: number | null; d?: React.ReactNode }) => (
-    <View style={{ paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.line, flexGrow: 1, flexBasis: 170 }}>
-      <Text style={st.muted}>{l}</Text>
-      <Text style={[{ fontFamily: font, fontSize: 25, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }, tone(vt)]}>{v}</Text>
-      {d ? <View style={{ marginTop: 3 }}>{d}</View> : null}
-    </View>
-  );
   return (
     <Card style={{ overflow: 'hidden' }}>
       <Text style={[st.muted, { padding: 16, paddingBottom: 8, fontWeight: '600', fontSize: 13 }]}>Resumo do mês</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        <Row l={`Assertividade da receita ${Y}`} v={pc(K.acc)} d={<Text style={[st.muted, { fontSize: 12.5 }]}>sobre R$ {nf(K.totOrc / 1000, 3)} bi orçados</Text>} />
-        <Row l="Desvio projetado no ano" v={mm(K.desv)} vt={K.desv} d={<Pill v={K.desvPct}>{pcs(K.desvPct)}</Pill>} />
-        <Row l={`Desvio realizado até ${MF[r - 1]}`} v={mm(K.ytd)} vt={K.ytd} d={K.iMaxAbs >= 0 ? <Text style={[st.muted, { fontSize: 12.5 }]}>Maior: {MS[K.iMaxAbs]} {sg(K.dev[K.iMaxAbs] as number)}{nf(Math.abs(K.dev[K.iMaxAbs] as number), 1)} MM</Text> : null} />
-        <Row l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(c2.v[1], 0)} d={<Pill v={K.g[2][1]}>{pcs(K.g[2][1] ?? 0, 2)} a/a</Pill>} />
-        <Row l={`Mercado ${Y + 1} · ${S.cfg.un}`} v={nf(c2.v[2], 0)} d={<Text style={[st.muted, { fontSize: 12.5 }]}><Pill v={K.g[2][2]}>{pcs(K.g[2][2] ?? 0, 2)} a/a</Pill>  antes {pcs(K.g[1][2] ?? 0, 2)}</Text>} />
+        <KpiRow l={`Assertividade da receita ${Y}`} v={pc(K.acc)} d={<Text style={[st.muted, { fontSize: 12.5 }]}>sobre R$ {nf(K.totOrc / 1000, 3)} bi orçados</Text>} />
+        <KpiRow l="Desvio projetado no ano" v={mm(K.desv)} vt={K.desv} d={<Pill v={K.desvPct}>{pcs(K.desvPct)}</Pill>} />
+        <KpiRow l={`Desvio realizado até ${MF[r - 1]}`} v={mm(K.ytd)} vt={K.ytd} d={K.iMaxAbs >= 0 ? <Text style={[st.muted, { fontSize: 12.5 }]}>Maior: {MS[K.iMaxAbs]} {sg(K.dev[K.iMaxAbs] as number)}{nf(Math.abs(K.dev[K.iMaxAbs] as number), 1)} MM</Text> : null} />
+        <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(c2.v[1], 0)} d={<Pill v={K.g[2][1]}>{pcs(K.g[2][1] ?? 0, 2)} a/a</Pill>} />
+        <KpiRow l={`Mercado ${Y + 1} · ${S.cfg.un}`} v={nf(c2.v[2], 0)} d={<Text style={[st.muted, { fontSize: 12.5 }]}><Pill v={K.g[2][2]}>{pcs(K.g[2][2] ?? 0, 2)} a/a</Pill>  antes {pcs(K.g[1][2] ?? 0, 2)}</Text>} />
       </View>
     </Card>
   );
@@ -178,15 +179,16 @@ function Pendencias({ S }: { S: ReportState }) {
   );
 }
 
+const Sum = ({ l, v, t }: { l: string; v: string; t?: number }) => (
+  <View style={{ flexBasis: '45%', flexGrow: 1 }}><Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text><Text style={[{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }, tone(t)]}>{v}</Text></View>
+);
+
 function SaveSheet({ open, onClose, S, history, onSave }: { open: boolean; onClose: () => void; S: ReportState; history: { dataReport: string; version: number }[]; onSave: (note: string) => Promise<void> }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const K = calc(S), same = history.filter(h => h.dataReport === S.cfg.data), ver = same.reduce((m, h) => Math.max(m, h.version), 0) + 1;
   const pend = Object.values(missing(S)).filter(v => v > 0).reduce((a, b) => a + b, 0);
-  const Sum = ({ l, v, t }: { l: string; v: string; t?: number }) => (
-    <View style={{ flexBasis: '45%', flexGrow: 1 }}><Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text><Text style={[{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }, tone(t)]}>{v}</Text></View>
-  );
   return (
     <Sheet open={open} onClose={onClose} title="Salvar no histórico">
       <Text style={st.muted}>Registra este report como enviado. Ele fica disponível na aba Histórico para toda a equipe.</Text>

@@ -1,5 +1,5 @@
 // Aba Dados: entrada dos números em etapas, com o gráfico de cada seção ao vivo.
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -16,8 +16,10 @@ const SECS: { id: SecId; t: string }[] = [
 export default function Dados() {
   const { S, update } = useApp();
   const params = useLocalSearchParams<{ s?: string }>();
-  const [cur, setCur] = useState(0);
-  useEffect(() => { const i = SECS.findIndex(s => s.id === params.s); if (i >= 0) setCur(i); }, [params.s]);
+  const idxOf = (s?: string) => Math.max(0, SECS.findIndex(x => x.id === s));
+  const [cur, setCur] = useState(() => idxOf(params.s));
+  const [lastParam, setLastParam] = useState(params.s);
+  if (params.s !== lastParam) { setLastParam(params.s); if (params.s) setCur(idxOf(params.s)); }
   const { width } = useWindowDimensions();
   const wide = width >= 860;
   const m = missing(S);

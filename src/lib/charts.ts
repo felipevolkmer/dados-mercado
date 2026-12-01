@@ -33,7 +33,7 @@ export function chMerc(S: ReportState) {
       if (v == null) return;
       const h = 140 + 60 * (hi > lo ? (v - lo) / (hi - lo) : 0.5);
       o += `<rect x="${bx}" y="${base - h}" width="${bw}" height="${h}" fill="${fc}"/>`;
-      o += T(bx + bw / 2, base - h + 20, nf(v, 0), `text-anchor="middle" font-size="13" font-weight="700" fill="${k == 1 ? '#222' : '#fff'}"`);
+      o += T(bx + bw / 2, base - h + 20, nf(v, 0), `text-anchor="middle" font-size="13" font-weight="700" fill="${k === 1 ? '#222' : '#fff'}"`);
       const g = C.g[k][j];
       if (j && g != null) o += T(bx + bw / 2, base - h - 9, pc(g, 2), 'text-anchor="middle" font-size="13" font-weight="700" fill="#222"');
       o += T(bx + bw / 2, base + 22, S.cfg.ano - 1 + j, 'text-anchor="middle" font-size="13" font-weight="700" fill="#222"');
@@ -91,7 +91,7 @@ function lineCh(series: Serie[], labels: string[], o2: { W?: number; H?: number;
   if (!f.length) return '';
   const step = rankLbl ? 5 : 1;
   const lo = zero ? 0 : Math.floor((Math.min(...f) - (rankLbl ? 3 : 1)) / step) * step, hi = Math.ceil((Math.max(...f) + (rankLbl ? 3 : 1)) / step) * step;
-  const n = labels.length, x = (i: number) => l + pw * (n == 1 ? 0.5 : (i + 0.5) / n), y = (v: number) => t + ph - ((v - lo) / (hi - lo)) * ph;
+  const n = labels.length, x = (i: number) => l + pw * (n === 1 ? 0.5 : (i + 0.5) / n), y = (v: number) => t + ph - ((v - lo) / (hi - lo)) * ph;
   let o = axisY(lo, hi, step, y, fmtY, W, l);
   if (lo < 0 && hi > 0) o += `<line x1="${l}" x2="${W - 8}" y1="${y(0)}" y2="${y(0)}" stroke="#9aa5b0" stroke-width="1.2"/>`;
   if (yl) o += T(12, t + ph / 2, esc(yl), `font-size="11" fill="#555" transform="rotate(-90 12 ${t + ph / 2})" text-anchor="middle"`);

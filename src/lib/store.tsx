@@ -67,7 +67,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (access !== 'ok') return;
-    setHistState('loading');
     const q = query(collection(db, 'reports'), orderBy('savedAt', 'desc'), limit(500));
     return onSnapshot(q, snapq => { setHistory(snapq.docs.map(d => cleanEnvio(d.id, d.data()))); setHistState('ok'); }, () => setHistState('error'));
   }, [access]);

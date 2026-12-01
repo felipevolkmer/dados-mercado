@@ -14,6 +14,14 @@ const pDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''
 const isoWeek = (dt: Date) => { const d = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate())); const n = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() + 4 - n); const y0 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); return Math.ceil(((+d - +y0) / 864e5 + 1) / 7); };
 const days = (a: string, b: string) => { const x = pDate(a), y = pDate(b); return x && y ? Math.round((+x - +y) / 864e5) : 0; };
 
+const Stat = ({ l, v, s }: { l: string; v: string; s?: string }) => (
+  <View style={{ flexBasis: 150, flexGrow: 1, padding: 16, borderRightWidth: 1, borderColor: c.line }}>
+    <Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text>
+    <Text style={{ fontFamily: font, fontSize: 24, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
+    {s ? <Text style={[st.muted, { fontSize: 12.5 }]}>{s}</Text> : null}
+  </View>
+);
+
 export default function Historico() {
   const { history, histState, deleteEnvio, setSnap, replace } = useApp();
   const { width } = useWindowDimensions();
@@ -97,13 +105,6 @@ export default function Historico() {
     );
   });
 
-  const Stat = ({ l, v, s }: { l: string; v: string; s?: string }) => (
-    <View style={{ flexBasis: 150, flexGrow: 1, padding: 16, borderRightWidth: 1, borderColor: c.line }}>
-      <Text style={[st.muted, { fontSize: 12.5 }]}>{l}</Text>
-      <Text style={{ fontFamily: font, fontSize: 24, fontWeight: '600', color: c.ink, fontVariant: ['tabular-nums'] }}>{v}</Text>
-      {s ? <Text style={[st.muted, { fontSize: 12.5 }]}>{s}</Text> : null}
-    </View>
-  );
   const evoPts = asc.filter(i => i.kpi.desv != null).slice(-26).map(i => ({ label: fmtD(i.dataReport).slice(0, 5), v: i.kpi.desv as number }));
 
   return (
