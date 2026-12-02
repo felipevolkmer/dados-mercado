@@ -19,13 +19,25 @@ export async function resendVerification() {
   if (auth.currentUser) await sendEmailVerification(auth.currentUser);
 }
 
+/** Política de senha (a mesma configurada no Firebase Authentication). */
+export const REGRAS_SENHA: { l: string; ok: (s: string) => boolean }[] = [
+  { l: 'Pelo menos 8 caracteres', ok: s => s.length >= 8 },
+  { l: 'Uma letra maiúscula', ok: s => /[A-Z]/.test(s) },
+  { l: 'Uma letra minúscula', ok: s => /[a-z]/.test(s) },
+  { l: 'Um número', ok: s => /[0-9]/.test(s) },
+  // Mesma lista de caracteres especiais aceita pelo Firebase.
+  { l: 'Um caractere especial (como @ # $ ! % & *)', ok: s => /[\^$*.[\]{}()?"!@#%&/\\,><':;|_~`]/.test(s) },
+];
+export const senhaForte = (s: string) => REGRAS_SENHA.every(r => r.ok(s));
+
 /** Mensagens de erro do Firebase Auth em português. */
 export function authError(e: any): string {
   const code: string = e?.code || '';
   const map: Record<string, string> = {
     'auth/invalid-email': 'E-mail inválido.',
     'auth/missing-password': 'Digite a senha.',
-    'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres.',
+    'auth/weak-password': 'Senha fraca. Use pelo menos 8 caracteres, com letras maiúsculas e minúsculas, números e caracteres especiais.',
+    'auth/password-does-not-meet-requirements': 'A senha não atende à política de segurança: pelo menos 8 caracteres, com letras maiúsculas e minúsculas, números e caracteres especiais (como @ # $ !). Se a sua senha é antiga, use “Esqueci minha senha” para criar uma nova.',
     'auth/email-already-in-use': 'Já existe uma conta com este e-mail. Use “Entrar” ou “Esqueci minha senha”.',
     'auth/invalid-credential': 'E-mail ou senha incorretos.',
     'auth/wrong-password': 'E-mail ou senha incorretos.',
