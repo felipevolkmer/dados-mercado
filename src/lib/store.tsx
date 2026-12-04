@@ -43,7 +43,24 @@ export interface Relatorio {
   versaoAtual: number; enviadoAt: string; enviadoBy: Autor; nota: string;
   state?: unknown; // só nos formatos antigos
 }
-export interface Versao { n: number; at: string; by: Autor; nota: string; state: unknown }
+/** O que a pessoa fez ao gerar a versão. */
+export type Acao = 'criacao' | 'edicao' | 'aprovacao' | 'devolucao' | 'envio' | 'restauracao';
+export const ACAO_L: Record<Acao, string> = {
+  criacao: 'Criou o relatório', edicao: 'Salvou alterações', aprovacao: 'Enviou para aprovação',
+  devolucao: 'Devolveu para rascunho', envio: 'Aprovou e enviou', restauracao: 'Restaurou uma versão',
+};
+export interface Versao { n: number; at: string; by: Autor; nota: string; acao: Acao; state: unknown }
+/** Versões gravadas antes do campo "acao": deduz pela nota padrão. */
+function acaoDe(d: any): Acao {
+  if (typeof d?.acao === 'string' && d.acao in ACAO_L) return d.acao as Acao;
+  const t = s(d?.nota);
+  if (n(d?.n) === 1) return 'criacao';
+  if (t === 'Aprovado e enviado' || t === 'Versão enviada') return 'envio';
+  if (t === 'Enviado para aprovação') return 'aprovacao';
+  if (t === 'Devolvido para ajustes') return 'devolucao';
+  if (t.startsWith('Restaurada a partir')) return 'restauracao';
+  return 'edicao';
+}
 
 function cleanRel(id: string, d: any): Relatorio {
   d = d || {};
@@ -295,7 +312,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, conflito: { n: mt.versaoAtual, nome: mt.updatedBy.name, em: mt.updatedAt } };
     const nv = mt.versaoAtual + 1, agora = new Date().toISOString(), eu = quem();
     const b = writeBatch(db);
-    b.set(doc(db, 'relatorios', r, 'versoes', String(nv)), { n: nv, state: st, at: agora, by: eu, nota });
+    const acao: Acao = extra.status === 'enviado' ? 'envio' : extra.status === 'aprovacao' ? 'aprovacao' : extra.status === 'rascunho' ? 'devolucao' : nota.startsWith('Restaurada a partir') ? 'restauracao' : 'edicao';
+    b.set(doc(db, 'relatorios', r, 'versoes', String(nv)), { n: nv, state: st, at: agora, by: eu, nota, acao });
     b.update(ref, { versaoAtual: nv, updatedAt: agora, updatedBy: eu, kpi: kpiDe(st), dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, ...extra });
     await b.commit();
     return { ok: true, n: nv };
@@ -358,7 +376,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       baseDe: o.base,
     });
     const base = relatorios.find(x => x.id === o.base);
-    b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, nota: base ? `Criado a partir de “${base.titulo}”` : o.base === 'excel' ? `Importado da planilha “${(o.arquivo || 'Excel').slice(0, 80)}”` : o.base === 'area-antiga' ? 'Criado com os dados da área de trabalho anterior' : 'Criado em branco' });
+    b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, acao: 'criacao', nota: base ? `Criado a partir de “${base.titulo}”` : o.base === 'excel' ? `Importado da planilha “${(o.arquivo || 'Excel').slice(0, 80)}”` : o.base === 'area-antiga' ? 'Criado com os dados da área de trabalho anterior' : 'Criado em branco' });
     await b.commit();
     // Rascunho antigo convertido: sai da lista antiga.
     if (base?.origem === 'rascunho-antigo') { try { await deleteDoc(doc(db, 'rascunhos', base.id)); } catch {} }
@@ -372,7 +390,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const carregarVersoes = useCallback(async (r: string) => {
     const q = await getDocs(query(collection(db, 'relatorios', r, 'versoes'), orderBy('n', 'desc'), limit(200)));
-    return q.docs.map(d => ({ n: n(d.data().n) || 0, at: s(d.data().at), by: autor(d.data().by), nota: s(d.data().nota), state: d.data().state }));
+    return q.docs.map(d => ({ n: n(d.data().n) || 0, at: s(d.data().at), by: autor(d.data().by), nota: s(d.data().nota), acao: acaoDe(d.data()), state: d.data().state }));
   }, []);
 
   const pode = useMemo(() => permissoes(perfil), [perfil]);
