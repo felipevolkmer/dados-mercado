@@ -7,7 +7,9 @@ import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where
 import { db } from '@/lib/firebase';
 import { Perfil, ROLES, ROLE_INFO, Role, Status, cleanPerfil, cleanRole, useApp } from '@/lib/store';
 import { fmtD } from '@/lib/model';
-import { Btn, Card, Center, Spinner, c, font, st } from '@/components/ui';
+import { authError, criarContaPeloMaster, gerarSenhaTemporaria, senhaForte } from '@/lib/emailAuth';
+import { RegrasSenha } from '@/components/Auth';
+import { Btn, Card, Center, Field, Spinner, c, font, st } from '@/components/ui';
 
 interface Convite { email: string; role: Role; createdAt: string; by: string }
 type Filtro = 'pendente' | 'ativo' | 'bloqueado' | 'todos';
@@ -54,6 +56,10 @@ export default function Usuarios() {
   const [err, setErr] = useState('');
   const [novo, setNovo] = useState('');
   const [novoRole, setNovoRole] = useState<Role>('editor');
+  // cadastro direto pelo master, com senha temporária
+  const [cad, setCad] = useState({ nome: '', email: '', cargo: '', senha: '', role: 'visualizador' as Role });
+  const [cadMsg, setCadMsg] = useState<{ t: 'ok' | 'erro'; m: string; senha?: string; email?: string } | null>(null);
+  const [cadOcupado, setCadOcupado] = useState(false);
 
   useEffect(() => {
     if (soAprova) return onSnapshot(query(collection(db, 'users'), where('status', '==', 'pendente')), s => setUsers(s.docs.map(d => cleanPerfil(d.id, d.data()))), () => setErr('Não foi possível carregar os cadastros pendentes.'));
@@ -80,6 +86,34 @@ export default function Usuarios() {
     : { status }));
   const setRole = (u: Perfil, role: Role) => act(() => updateDoc(doc(db, 'users', u.uid), { role }));
   const arm = (key: string, fn: () => void) => { if (armed === key) { setArmed(''); fn(); } else { setArmed(key); setTimeout(() => setArmed(a => (a === key ? '' : a)), 4000); } };
+
+  const cadastrar = async () => {
+    const e = cad.email.trim().toLowerCase();
+    setCadMsg(null);
+    if (!cad.nome.trim()) { setCadMsg({ t: 'erro', m: 'Digite o nome da pessoa.' }); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { setCadMsg({ t: 'erro', m: 'Digite um e-mail válido.' }); return; }
+    if (list.some(u => u.email === e)) { setCadMsg({ t: 'erro', m: 'Já existe um usuário com este e-mail na lista. Se estiver pendente, use “Aprovar”; se estiver ativo, ajuste o perfil.' }); return; }
+    if (!senhaForte(cad.senha)) { setCadMsg({ t: 'erro', m: 'A senha temporária precisa atender a todos os requisitos (use “Gerar senha”).' }); return; }
+    setCadOcupado(true);
+    try {
+      const uid = await criarContaPeloMaster(cad.nome, e, cad.senha);
+      const agora = new Date().toISOString(), quem = perfil?.name || user?.email || '';
+      try {
+        await setDoc(doc(db, 'users', uid), {
+          email: e, name: cad.nome.trim().slice(0, 120), cargo: cad.cargo.trim().slice(0, 120), telefone: '', provider: 'senha', createdAt: agora,
+          status: 'ativo', role: cad.role, criadoPeloMaster: true, criadoPor: quem, senhaTemporaria: true, aprovadoPor: quem, aprovadoEm: agora,
+        });
+      } catch {
+        setCadMsg({ t: 'erro', m: `A conta de ${e} foi criada, mas o perfil não foi salvo. Peça para a pessoa entrar com a senha temporária: ela vai aparecer aqui como pendente para você aprovar.` });
+        setCadOcupado(false); return;
+      }
+      setCadMsg({ t: 'ok', m: `${cad.nome.trim()} cadastrado como ${ROLE_INFO[cad.role].l.toLowerCase()}, já aprovado.`, senha: cad.senha, email: e });
+      setCad({ nome: '', email: '', cargo: '', senha: '', role: 'visualizador' });
+    } catch (er) {
+      setCadMsg({ t: 'erro', m: authError(er) || 'Não foi possível criar a conta.' });
+    }
+    setCadOcupado(false);
+  };
 
   const convidar = () => {
     const e = novo.trim().toLowerCase();
@@ -142,10 +176,11 @@ export default function Usuarios() {
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                       <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '600', color: c.ink }}>{u.name || u.email}</Text>
                       {me ? <Tag fg={c.navy} bg="#e8eef4">você</Tag> : null}
+                      {u.senhaTemporaria && !soAprova ? <Tag fg="#9a5b14" bg="#fbeee2">Senha temporária</Tag> : null}
                       <Tag fg={STATUS[u.status].fg} bg={STATUS[u.status].bg}>{STATUS[u.status].l}</Tag>
                       <Tag fg={u.role === 'master' ? '#fff' : c.navy} bg={u.role === 'master' ? c.navy : '#e8eef4'}>{ROLE_INFO[u.role].l}</Tag>
                     </View>
-                    <Text style={[st.muted, { fontSize: 13 }]}>{u.email} · {u.provider === 'senha' ? 'e-mail e senha' : 'Google'} · cadastro em {fmtD(u.createdAt)}{u.aprovadoPor && u.status !== 'pendente' ? ` · ${u.status === 'bloqueado' ? 'decidido' : 'aprovado'} por ${u.aprovadoPor}${u.aprovadoEm ? ` em ${fmtD(u.aprovadoEm)}` : ''}` : ''}</Text>
+                    <Text style={[st.muted, { fontSize: 13 }]}>{u.email} · {u.provider === 'senha' ? 'e-mail e senha' : 'Google'} · cadastro em {fmtD(u.createdAt)}{u.criadoPeloMaster ? ` por ${u.criadoPor || 'master'}` : ''}{u.aprovadoPor && u.status !== 'pendente' && !u.criadoPeloMaster ? ` · ${u.status === 'bloqueado' ? 'decidido' : 'aprovado'} por ${u.aprovadoPor}${u.aprovadoEm ? ` em ${fmtD(u.aprovadoEm)}` : ''}` : ''}</Text>
                   </View>
                 </View>
                 {me ? <Text style={[st.muted, { fontSize: 12.5 }]}>Você não pode alterar o próprio acesso.</Text> : (
@@ -166,6 +201,40 @@ export default function Usuarios() {
             );
           }) : <Text style={[st.muted, { padding: 24, textAlign: 'center' }]}>{f === 'pendente' ? 'Nenhum cadastro aguardando aprovação.' : 'Nenhum usuário encontrado.'}</Text>}
         </Card>
+
+        {!soAprova ? <Card style={{ padding: 18, gap: 12 }}>
+          <View style={{ gap: 3 }}>
+            <Text style={{ fontFamily: font, fontSize: 17, fontWeight: '600', color: c.ink }}>Cadastrar usuário</Text>
+            <Text style={st.muted}>Cria a conta com uma senha temporária. A pessoa entra já aprovada, com o perfil escolhido, sem precisar confirmar e-mail. No primeiro acesso, o app pede para ela trocar a senha.</Text>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            <Field label="Nome" value={cad.nome} onChange={v => setCad({ ...cad, nome: v })} maxLength={120} />
+            <Field label="E-mail" value={cad.email} onChange={v => setCad({ ...cad, email: v })} autoCapitalize="none" keyboardType="email-address" />
+            <Field label="Cargo / área (opcional)" value={cad.cargo} onChange={v => setCad({ ...cad, cargo: v })} maxLength={120} />
+          </View>
+          <View style={{ gap: 5 }}>
+            <Text style={st.lbl}>Perfil de acesso</Text>
+            <View style={{ flexDirection: 'row' }}><Perfis value={cad.role} onChange={r => setCad({ ...cad, role: r })} /></View>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+            <Field label="Senha temporária" value={cad.senha} onChange={v => setCad({ ...cad, senha: v })} autoCapitalize="none" autoComplete="off" box={{ flexBasis: 260, flexGrow: 0 }} />
+            <Btn label="Gerar senha" onPress={() => setCad({ ...cad, senha: gerarSenhaTemporaria() })} />
+          </View>
+          <View style={{ marginTop: 6 }}><RegrasSenha senha={cad.senha} /></View>
+          {cadMsg ? (
+            <View style={{ padding: 12, borderRadius: 8, gap: 4, backgroundColor: cadMsg.t === 'ok' ? '#e3f3f0' : '#f8e6e5' }}>
+              <Text style={[st.p, { fontSize: 14, color: cadMsg.t === 'ok' ? c.pos : c.neg, fontWeight: cadMsg.t === 'ok' ? '600' : '400' }]}>{cadMsg.m}</Text>
+              {cadMsg.senha ? <>
+                <Text style={[st.p, { fontSize: 14 }]} selectable>Repasse à pessoa por um canal seguro: e-mail <Text style={{ fontWeight: '700' }}>{cadMsg.email}</Text> · senha temporária <Text style={{ fontWeight: '700', fontFamily: 'monospace' }}>{cadMsg.senha}</Text></Text>
+                <Text style={[st.muted, { fontSize: 12.5 }]}>A senha não fica guardada no app; anote antes de fechar este aviso.</Text>
+                <View style={{ flexDirection: 'row' }}><Btn small label="Fechar aviso" onPress={() => setCadMsg(null)} /></View>
+              </> : null}
+            </View>
+          ) : null}
+          <View style={{ flexDirection: 'row' }}>
+            <Btn kind="pri" label={cadOcupado ? 'Cadastrando…' : 'Cadastrar usuário'} disabled={cadOcupado} onPress={cadastrar} />
+          </View>
+        </Card> : null}
 
         {!soAprova ? <Card style={{ padding: 18, gap: 12 }}>
           <View style={{ gap: 3 }}>

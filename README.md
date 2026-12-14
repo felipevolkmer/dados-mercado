@@ -13,7 +13,8 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 | **Relatório › Relatório** | O report final (o mesmo HTML do PDF) com semáforo, resumo e pendências ao lado. Botões conforme o perfil e o status: **Baixar PDF**, **Salvar versão**, **Enviar para aprovação**, **Devolver**, **Aprovar e enviar** e **Excluir**. |
 | **Relatório › Dados** | Uma etapa por seção do report (cabeçalho, o que mudou, premissas, realizado x projetado, clima, economia, GD, mercado livre, riscos, marcos e nota), cada uma marcada quando mudou desde o report anterior. Baixar e importar a planilha Excel de layout fixo. |
 | **Relatório › Versões** | Todas as versões salvas (v1, v2…), com autor, data, nota e indicadores. Ver, baixar PDF ou restaurar qualquer uma (restaurar cria uma versão nova). |
-| **Usuários** | Master e aprovador. O aprovador vê só os cadastros pendentes e aprova (como visualizador) ou recusa. O master também bloqueia e reativa contas, define o perfil de cada pessoa e convida por e-mail. |
+| **Usuários** | Master e aprovador. O aprovador vê só os cadastros pendentes e aprova (como visualizador) ou recusa. O master também **cadastra usuários com senha temporária** (entram já aprovados, com o perfil escolhido, sem confirmar e-mail; trocam a senha no primeiro acesso), bloqueia e reativa contas, define o perfil de cada pessoa e convida por e-mail. |
+| **Meu perfil** (clique no seu nome) | Nome, cargo/área e telefone, dados da conta (e-mail, forma de entrar, perfil, quem cadastrou/aprovou) e troca de senha (para quem entra com e-mail e senha). Quem recebeu senha temporária do master fica nesta página até trocá-la. |
 
 ### Fluxo e perfis
 

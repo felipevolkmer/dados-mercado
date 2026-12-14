@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Slot, router, usePathname } from 'expo-router';
+import { Redirect, Slot, router, usePathname } from 'expo-router';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider, ROLE_INFO, useApp } from '@/lib/store';
@@ -52,10 +52,12 @@ function Shell() {
   const lateral = width >= 1000;
   const narrow = width < 640;
   const [menu, setMenu] = useState(false);
-  const tabs = TABS.filter(t => t.href !== '/usuarios' || aprovaUsuarios);
+  const tabs = perfil?.senhaTemporaria ? [] : TABS.filter(t => t.href !== '/usuarios' || aprovaUsuarios);
+  // Senha temporária (cadastro feito pelo master): só a página Meu perfil até trocar a senha.
+  const trocarSenha = !!perfil?.senhaTemporaria && !path.startsWith('/perfil');
   // a página de um relatório (/relatorio/...) fica sob a aba Relatórios
   const ativo = (href: string) => (href === '/' ? path === '/' || path === '' : href === '/relatorios' ? path.startsWith('/relatorio') : path.startsWith(href));
-  const nome = user?.displayName || user?.email || '';
+  const nome = perfil?.name || user?.displayName || user?.email || '';
   const perfilL = perfil ? ROLE_INFO[perfil.role].l : '';
 
   if (lateral) {
@@ -81,17 +83,18 @@ function Shell() {
           })}
           <View style={{ flex: 1 }} />
           <View style={{ borderTopWidth: 1, borderColor: 'rgba(255,255,255,.12)', paddingTop: 14, paddingHorizontal: 6, gap: 10 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Pressable accessibilityRole="link" accessibilityLabel="Meu perfil" onPress={() => router.navigate('/perfil')}
+              style={({ hovered }: any) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 8, padding: 4, margin: -4 }, (hovered || path.startsWith('/perfil')) && { backgroundColor: 'rgba(255,255,255,.08)' }]}>
               <Avatar nome={nome} size={34} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ fontFamily: font, fontWeight: '600', fontSize: 13.5, color: '#fff' }}>{nome}</Text>
-                <Text style={{ fontFamily: font, fontSize: 12, color: '#a9bccf' }}>{perfilL}</Text>
+                <Text style={{ fontFamily: font, fontSize: 12, color: '#a9bccf' }}>{perfilL} · Meu perfil</Text>
               </View>
-            </View>
+            </Pressable>
             <Pressable onPress={() => signOutAll()} hitSlop={6}><Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13, color: '#cfdbe7' }}>Sair</Text></Pressable>
           </View>
         </View>
-        <View style={{ flex: 1 }}><Slot /></View>
+        <View style={{ flex: 1 }}>{trocarSenha ? <Redirect href="/perfil" /> : <Slot />}</View>
       </SafeAreaView>
     );
   }
@@ -123,15 +126,16 @@ function Shell() {
           <Pressable onPress={() => setMenu(!menu)} accessibilityLabel="Conta"><Avatar nome={nome} size={36} /></Pressable>
           {menu ? (
             <View style={{ position: 'absolute', top: 42, right: 0, backgroundColor: c.surf, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 12, gap: 8, minWidth: 220 }}>
-              <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>{user?.displayName}</Text>
+              <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>{nome}</Text>
               <Text style={st.muted}>{user?.email}</Text>
               <Text style={[st.muted, { fontSize: 12.5 }]}>Perfil: {perfilL}</Text>
+              <Btn label="Meu perfil" small onPress={() => { setMenu(false); router.navigate('/perfil'); }} />
               <Btn label="Sair" small onPress={() => { setMenu(false); signOutAll(); }} />
             </View>
           ) : null}
         </View>
       </View>
-      <View style={{ flex: 1, backgroundColor: c.bg }}><Slot /></View>
+      <View style={{ flex: 1, backgroundColor: c.bg }}>{trocarSenha ? <Redirect href="/perfil" /> : <Slot />}</View>
     </SafeAreaView>
   );
 }

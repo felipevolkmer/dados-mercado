@@ -15,7 +15,10 @@ rules_version = '2';
 //   4 master        tudo do aprovador + usuários + exclui relatórios enviados
 //
 // users/{uid}:     { email, name, provider, createdAt, status: pendente|ativo|bloqueado, role,
-//                    aprovadoPor?, aprovadoEm? }
+//                    aprovadoPor?, aprovadoEm?, cargo?, telefone?,
+//                    criadoPeloMaster?, criadoPor?, senhaTemporaria? }
+//   Conta cadastrada pelo master (criadoPeloMaster) entra sem confirmar o e-mail, já ativa.
+//   Enquanto senhaTemporaria == true, a pessoa só lê e edita o próprio perfil (troca a senha).
 // invites/{email}: { role, createdAt, by }  -> quem tem convite entra ativo no 1º login
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -24,7 +27,11 @@ service cloud.firestore {
     function email() { return request.auth.token.email.lower(); }
     function myPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function me() { return get(myPath()).data; }
-    function member() { return verified() && exists(myPath()) && me().status == 'ativo'; }
+    function member() {
+      return signedIn() && exists(myPath()) && me().status == 'ativo'
+        && (request.auth.token.email_verified == true || me().get('criadoPeloMaster', false) == true)
+        && me().get('senhaTemporaria', false) != true;
+    }
     function nivel() {
       return !member() ? 0
         : me().role == 'master' ? 4
@@ -54,10 +61,25 @@ service cloud.firestore {
                   || (get(invitePath()).data.role == 'membro' && request.resource.data.role == 'editor')))
         );
 
-      // O próprio usuário só muda o nome; o master muda status e perfil dos outros;
+      // Cadastro feito pelo master, com senha temporária: já entra ativo com o perfil escolhido.
+      allow create: if master() && request.auth.uid != uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'cargo', 'telefone', 'provider', 'createdAt', 'status', 'role',
+             'criadoPeloMaster', 'criadoPor', 'senhaTemporaria', 'aprovadoPor', 'aprovadoEm'])
+        && request.resource.data.email is string && request.resource.data.email == request.resource.data.email.lower()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 120
+        && request.resource.data.provider == 'senha'
+        && request.resource.data.status == 'ativo' && request.resource.data.role in roles()
+        && request.resource.data.criadoPeloMaster == true && request.resource.data.senhaTemporaria == true;
+
+      // O próprio usuário muda nome, cargo e telefone e marca a senha temporária como trocada;
+      // o master muda status e perfil dos outros;
       // o aprovador só tira um cadastro de "pendente" (aprova como visualizador ou recusa).
       allow update: if (signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'cargo', 'telefone', 'senhaTemporaria'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && request.resource.data.get('cargo', '') is string && request.resource.data.get('cargo', '').size() <= 120
+          && request.resource.data.get('telefone', '') is string && request.resource.data.get('telefone', '').size() <= 40
+          && request.resource.data.get('senhaTemporaria', false) == false)
         || (master() && request.auth.uid != uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role', 'aprovadoPor', 'aprovadoEm'])
           && request.resource.data.status in ['pendente', 'ativo', 'bloqueado']

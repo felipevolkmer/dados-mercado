@@ -114,11 +114,17 @@ export const ROLE_INFO: Record<Role, { l: string; d: string }> = {
 };
 export const cleanRole = (v: unknown): Role => (v === 'master' || v === 'aprovador' || v === 'visualizador' ? v : v === 'editor' || v === 'membro' ? 'editor' : 'visualizador');
 export const nivel = (r: Role | undefined) => (r ? ROLES.indexOf(r) + 1 : 0);
-export interface Perfil { uid: string; email: string; name: string; provider: string; status: Status; role: Role; createdAt: string; aprovadoPor: string; aprovadoEm: string }
+export interface Perfil {
+  uid: string; email: string; name: string; provider: string; status: Status; role: Role; createdAt: string; aprovadoPor: string; aprovadoEm: string;
+  cargo: string; telefone: string;
+  /** Conta cadastrada pelo master (entra sem confirmar e-mail). */ criadoPeloMaster: boolean; criadoPor: string;
+  /** Precisa trocar a senha temporária no primeiro acesso. */ senhaTemporaria: boolean;
+}
 export const cleanPerfil = (uid: string, d: any): Perfil => ({
   uid, email: s(d?.email), name: s(d?.name), provider: s(d?.provider), createdAt: s(d?.createdAt),
   status: (['pendente', 'ativo', 'bloqueado'].includes(d?.status) ? d.status : 'pendente') as Status,
   role: cleanRole(d?.role), aprovadoPor: s(d?.aprovadoPor), aprovadoEm: s(d?.aprovadoEm),
+  cargo: s(d?.cargo), telefone: s(d?.telefone), criadoPeloMaster: d?.criadoPeloMaster === true, criadoPor: s(d?.criadoPor), senhaTemporaria: d?.senhaTemporaria === true,
 });
 
 /** O que cada perfil pode fazer (as mesmas regras valem no servidor, em firestore.rules). */
@@ -127,7 +133,7 @@ export interface Permissoes {
   editar: (r: Relatorio | null) => boolean; excluir: (r: Relatorio | null) => boolean;
 }
 export function permissoes(p: Perfil | null): Permissoes {
-  const nv = p && p.status === 'ativo' ? nivel(p.role) : 0, uid = p?.uid;
+  const nv = p && p.status === 'ativo' && !p.senhaTemporaria ? nivel(p.role) : 0, uid = p?.uid;
   const aberto = (r: Relatorio) => r.origem !== 'envio-antigo' && r.status !== 'enviado';
   const meu = (r: Relatorio) => r.createdBy.uid === uid;
   return {
@@ -209,8 +215,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(u); setPerfil(null); setRid(null); setReady(false);
     if (!u) { setAccess('signedOut'); return; }
     const isPassword = u.providerData.some(p => p.providerId === 'password') && !u.providerData.some(p => p.providerId === 'google.com');
-    if (isPassword && !u.emailVerified) { setAccess('unverified'); return; }
     setAccess('checking');
+    if (isPassword && !u.emailVerified) {
+      // Conta cadastrada pelo master com senha temporária entra sem confirmar o e-mail.
+      let peloMaster = false;
+      try { const d = await getDoc(doc(db, 'users', u.uid)); peloMaster = d.exists() && d.data().criadoPeloMaster === true; } catch {}
+      if (!peloMaster) { setAccess('unverified'); return; }
+    }
     const email = (u.email || '').toLowerCase();
     try {
       const ref = doc(db, 'users', u.uid);
@@ -237,7 +248,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [evaluate]);
 
   /* ---------- listas ---------- */
-  const nv = perfil && perfil.status === 'ativo' ? nivel(perfil.role) : 0;
+  const nv = perfil && perfil.status === 'ativo' && !perfil.senhaTemporaria ? nivel(perfil.role) : 0;
   const editorOuMais = nv >= 2;
   useEffect(() => {
     if (access !== 'ok' || !nv) return;
