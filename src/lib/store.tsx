@@ -12,7 +12,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { ReportState, TipoRel, emptyState, cleanState, calc, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
+import { ReportState, TipoRel, emptyState, cleanState, calc, mesclarEdicao, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
 import { MODELO_PADRAO, MODELOS } from '@/modelos';
 
 const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
@@ -153,6 +153,8 @@ export interface NovoRelatorio {
   auto?: { id: string; semana: string };
 }
 
+export interface Mesclada { de: number; para: number; por: string; conflitos: string[]; prefere: 'meu' | 'deles' }
+
 interface Ctx {
   user: User | null; access: Access; perfil: Perfil | null; isMaster: boolean; pode: Permissoes; recheck: () => Promise<void>;
   relatorios: Relatorio[]; listaPronta: boolean;
@@ -163,6 +165,8 @@ interface Ctx {
   // editor do relatório aberto
   rid: string | null; meta: Relatorio | null; S: ReportState; ready: boolean; saving: boolean;
   alterado: boolean; base: number; vendoVersao: number | null; somenteLeitura: boolean;
+  /** Edição minha feita sobre uma versão antiga, aplicada por cima da versão atual ao abrir. */
+  mesclada: Mesclada | null; resolverConflitos: (prefere: 'meu' | 'deles') => void; fecharMesclada: () => void;
   abrir: (rid: string, versao?: number | null) => Promise<void>;
   update: (fn: (d: ReportState) => void) => void; replace: (s: ReportState) => void;
   salvarVersao: (nota: string, forcar?: boolean) => Promise<Resultado>;
@@ -202,6 +206,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [alterado, setAlterado] = useState(false);
   const [base, setBase] = useState(0);
   const [vendoVersao, setVendoVersao] = useState<number | null>(null);
+  const [mesclada, setMesclada] = useState<Mesclada | null>(null);
+  const mesclaRef = useRef<{ base: ReportState; meu: ReportState; deles: ReportState } | null>(null);
   const latest = useRef(S);
   const ctxRef = useRef({ rid: null as string | null, base: 0, alterado: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -280,7 +286,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const definir = (r: string | null, st: ReportState, b: number, alt: boolean) => {
     ctxRef.current = { rid: r, base: b, alterado: alt };
-    latest.current = st; setRid(r); setS(st); setBase(b); setAlterado(alt);
+    latest.current = st; setRid(r); setS(st); setBase(b); setAlterado(alt); setMesclada(null);
   };
 
   const versaoState = async (r: string, v: number) => {
@@ -307,17 +313,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const mt = cleanRel(r, m.data());
     if (versao != null) { definir(r, comNome(await versaoState(r, versao), mt), versao, false); setReady(true); return; }
-    let st: ReportState | null = null, b = mt.versaoAtual, alt = false;
+    let st: ReportState | null = null, b = mt.versaoAtual, alt = false, info: Mesclada | null = null;
+    mesclaRef.current = null;
     if (permissoes(perfilRef.current).editar(mt)) {
       const d = await getDoc(doc(db, 'drafts', user.uid));
       const dd = d.exists() ? d.data() : null;
-      if (dd && dd.rid === r && dd.alterado) { st = cleanState(dd.state); b = n(dd.base) || mt.versaoAtual; alt = true; }
+      if (dd && dd.rid === r && dd.alterado) {
+        const meu = cleanState(dd.state), db0 = n(dd.base) || mt.versaoAtual;
+        if (db0 < mt.versaoAtual) {
+          // Minha edição foi feita sobre uma versão antiga e alguém salvou depois: aplico só o que eu
+          // mudei por cima da versão atual, em vez de esconder o que foi salvo depois.
+          const [base0, deles] = await Promise.all([versaoState(r, db0), versaoState(r, mt.versaoAtual)]);
+          const m = mesclarEdicao(base0, meu, deles, 'meu');
+          mesclaRef.current = { base: base0, meu, deles };
+          st = m.estado; b = mt.versaoAtual; alt = m.mudou;
+          info = { de: db0, para: mt.versaoAtual, por: mt.updatedBy.name, conflitos: m.conflitos, prefere: 'meu' };
+        } else { st = meu; b = db0; alt = true; }
+      }
     }
     if (!st) st = await versaoState(r, mt.versaoAtual);
     st = comNome(st, mt);
     definir(r, st, b, alt);
+    setMesclada(info);
+    if (info) gravarDraft(st, true);
     setReady(true);
-  }, [user]);
+  }, [user, gravarDraft]);
 
   const replace = useCallback((st: ReportState) => {
     latest.current = st; setS(st);
@@ -368,8 +388,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const devolver = useCallback((nota: string) => mudarStatus('rascunho', nota, 'Devolvido para ajustes'), [mudarStatus]);
   const aprovar = useCallback((nota: string) => mudarStatus('enviado', nota, 'Aprovado e enviado'), [mudarStatus]);
 
+  /** Nos campos que os dois mudaram, fica a minha versão ou a versão salva por outra pessoa. */
+  const resolverConflitos = useCallback((prefere: 'meu' | 'deles') => {
+    const m = mesclaRef.current, r = ctxRef.current.rid; if (!m || !r) return;
+    const res = mesclarEdicao(m.base, m.meu, m.deles, prefere);
+    const mt = relatorios.find(x => x.id === r);
+    const st = mt ? comNome(res.estado, mt) : res.estado;
+    ctxRef.current.alterado = res.mudou; setAlterado(res.mudou);
+    latest.current = st; setS(st); gravarDraft(st, true);
+    setMesclada(x => (x ? { ...x, prefere } : x));
+  }, [relatorios, gravarDraft]);
+  const fecharMesclada = useCallback(() => setMesclada(null), []);
+
   const descartar = useCallback(async () => {
     const r = ctxRef.current.rid; if (!r) return;
+    setMesclada(null); mesclaRef.current = null;
     const m = await getDoc(doc(db, 'relatorios', r)); const mt = cleanRel(r, m.data());
     const st = await versaoState(r, mt.versaoAtual);
     definir(r, st, mt.versaoAtual, false); gravarDraft(st, true);
@@ -450,8 +483,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Ctx>(() => ({
     user, access, perfil, isMaster: pode.nivel === 4, pode, recheck,
     relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
+    mesclada, resolverConflitos, fecharMesclada,
     abrir, update, replace, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe,
   }), [user, access, perfil, pode, recheck, relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
+    mesclada, resolverConflitos, fecharMesclada,
     abrir, update, replace, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }

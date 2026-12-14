@@ -15,7 +15,7 @@ export default function RelatorioLayout() {
   const path = usePathname();
   const { width } = useWindowDimensions();
   const narrow = width < 760;
-  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, saving, pode, excluir } = useApp();
+  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, saving, pode, excluir, mesclada, resolverConflitos, fecharMesclada } = useApp();
   const versao = v ? Number(v) : null;
   const [modal, setModal] = useState<'' | 'salvar' | 'aprovacao' | 'devolver' | 'aprovar' | 'descartar' | 'excluir'>('');
   const [excluindo, setExcluindo] = useState(false);
@@ -77,6 +77,16 @@ export default function RelatorioLayout() {
             </Faixa>
           ) : enviado ? (
             <Faixa cor="verde" texto="Este relatório foi aprovado e enviado, e está travado. Para o próximo, use “Novo relatório” na página inicial." />
+          ) : mesclada && !enviado ? (
+            <Faixa cor="laranja" texto={!alterado
+              ? `Suas alterações antigas (feitas sobre a v${mesclada.de}) já estão na v${mesclada.para}. Não há nada pendente.`
+              : `Você tinha alterações não salvas feitas sobre a v${mesclada.de}. Depois disso, ${mesclada.por || 'outra pessoa'} salvou a v${mesclada.para}. Suas alterações foram aplicadas por cima da v${mesclada.para}, sem apagar o que foi salvo depois.${mesclada.conflitos.length ? ` Nos campos que vocês dois mudaram (${mesclada.conflitos.join(', ')}), ${mesclada.prefere === 'meu' ? 'ficou o seu valor' : `ficou o valor da v${mesclada.para}`}.` : ''} Confira e salve uma versão.`}>
+              {!alterado ? <Btn small label="Entendi" onPress={fecharMesclada} /> : <>
+                {mesclada.conflitos.length ? <Btn small label={mesclada.prefere === 'meu' ? `Usar a v${mesclada.para} nesses campos` : 'Usar os meus valores'} onPress={() => resolverConflitos(mesclada.prefere === 'meu' ? 'deles' : 'meu')} /> : null}
+                <Btn small label="Descartar minhas alterações" onPress={() => setModal('descartar')} />
+                <Btn small kind="pri" label="Salvar versão" onPress={() => setModal('salvar')} />
+              </>}
+            </Faixa>
           ) : alterado ? (
             <Faixa cor="laranja" texto={outroSalvou
               ? `${quemFoi(meta.updatedBy, user?.uid)} salvou a v${meta.versaoAtual} depois que você começou a editar a v${base}. Ao salvar, suas alterações viram a v${meta.versaoAtual + 1}; a versão anterior continua no histórico.`
