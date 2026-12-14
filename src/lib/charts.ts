@@ -126,3 +126,74 @@ export function chEvo(pts: { label: string; v: number }[], W: number, H: number,
   o += T(x(pts.length - 1) - 8, y(lp.v) + (lp.v < 0 ? 18 : -10), (lp.v < 0 ? '-' : '+') + 'R$ ' + nf(Math.abs(lp.v), 0) + ' MM', `text-anchor="end" font-size="12" font-weight="600" fill="${colors.ink}"`);
   return svg(W, H, o);
 }
+
+/* ---------- painel da Diretoria ---------- */
+/** Meio-círculo de 90% a 110% com o valor e a marca do limite (contratação). */
+export function chGauge(v: number | null, limite = 105) {
+  const W = 280, H = 168, cx = 140, cy = 140, R = 112, w = 22, lo = 90, hi = 110;
+  const ang = (x: number) => Math.PI * (1 - (Math.min(hi, Math.max(lo, x)) - lo) / (hi - lo));
+  const pt = (a: number, r: number) => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+  const arc = (a0: number, a1: number, cor: string) => {
+    const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R);
+    return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="${cor}" stroke-width="${w}"/>`;
+  };
+  let o = arc(Math.PI, 0, '#e8ecf1');
+  if (v != null) o += arc(Math.PI, ang(v), v > limite ? '#d65a5a' : v > limite - 1.5 ? '#e5a23a' : '#169c89');
+  const [lx0, ly0] = pt(ang(limite), R - w / 2 - 4), [lx1, ly1] = pt(ang(limite), R + w / 2 + 4);
+  o += `<line x1="${lx0}" y1="${ly0}" x2="${lx1}" y2="${ly1}" stroke="#24303d" stroke-width="2.5"/>`;
+  const [tx, ty] = pt(ang(limite), R + w / 2 + 16);
+  o += T(tx, ty, `limite ${nf(limite, 0)}%`, 'text-anchor="middle" font-size="11" fill="#5d6b78"');
+  o += T(cx, cy - 22, v == null ? '–' : nf(v, 1) + '%', 'text-anchor="middle" font-size="30" font-weight="700" fill="#17324d"');
+  o += T(cx - R, cy + 20, nf(lo, 0) + '%', 'text-anchor="middle" font-size="11" fill="#8a96a3"') + T(cx + R, cy + 20, nf(hi, 0) + '%', 'text-anchor="middle" font-size="11" fill="#8a96a3"');
+  return svg(W, H, o);
+}
+
+/** Rosca com duas partes (ex.: mercado livre x cativo). */
+export function chDonut(p: number | null, cores: [string, string] = ['#f2a516', '#24476b']) {
+  const W = 160, H = 160, c = 80, R = 62, w = 22;
+  if (p == null) return '';
+  const a = Math.min(0.999, Math.max(0.001, p / 100)) * 2 * Math.PI, x = c + R * Math.sin(a), y = c - R * Math.cos(a);
+  let o = `<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="${cores[1]}" stroke-width="${w}"/>`;
+  o += `<path d="M${c} ${c - R} A${R} ${R} 0 ${a > Math.PI ? 1 : 0} 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${cores[0]}" stroke-width="${w}"/>`;
+  o += T(c, c + 8, nf(p, 1) + '%', 'text-anchor="middle" font-size="22" font-weight="700" fill="#17324d"');
+  return svg(W, H, o);
+}
+
+/** Linha com área (evolução entre reports). */
+export function chSpark(pts: { label: string; v: number }[], o2: { cor?: string; fmt?: (v: number) => string; W?: number; H?: number; zero?: boolean } = {}) {
+  const { cor = '#24476b', fmt = (v: number) => nf(v, 0), W = 560, H = 170, zero = false } = o2;
+  if (pts.length < 2) return '';
+  const l = 8, r = 8, t = 26, b = 24, vs = pts.map(p => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+  const x = (i: number) => l + (i / (pts.length - 1)) * (W - l - r), y = (v: number) => t + (H - t - b) * (1 - (v - lo) / (hi - lo));
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join('');
+  let o = `<defs><linearGradient id="g${cor.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor}" stop-opacity=".28"/><stop offset="1" stop-color="${cor}" stop-opacity="0"/></linearGradient></defs>`;
+  if (zero && lo < 0 && hi > 0) o += `<line x1="${l}" x2="${W - r}" y1="${y(0)}" y2="${y(0)}" stroke="#c5ced8" stroke-dasharray="4 4"/>`;
+  o += `<path d="${d}L${x(pts.length - 1).toFixed(1)} ${H - b}L${x(0)} ${H - b}Z" fill="url(#g${cor.slice(1)})"/>`;
+  o += `<path d="${d}" fill="none" stroke="${cor}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  const step = Math.ceil(pts.length / 6);
+  pts.forEach((p, i) => {
+    if (i % step === 0 || i === pts.length - 1) o += T(x(i), H - 6, esc(p.label), `text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}" font-size="11" fill="#8a96a3"`);
+  });
+  const lp = pts[pts.length - 1];
+  o += `<circle cx="${x(pts.length - 1)}" cy="${y(lp.v)}" r="4" fill="#fff" stroke="${cor}" stroke-width="2.4"/>`;
+  o += T(x(pts.length - 1) - 6, y(lp.v) - 10, esc(fmt(lp.v)), `text-anchor="end" font-size="12.5" font-weight="700" fill="${cor}"`);
+  return svg(W, H, o);
+}
+
+/** Barras horizontais de projetado x realizado. */
+export function chPar(itens: { l: string; v: number | null; cor: string }[], fmt: (v: number) => string) {
+  const W = 360, rowH = 38, H = itens.length * rowH + 6, l = 92, r = 70;
+  const mx = Math.max(1, ...itens.map(i => i.v ?? 0));
+  let o = '';
+  itens.forEach((it, k) => {
+    const y = 6 + k * rowH, w = it.v == null ? 0 : ((W - l - r) * it.v) / mx;
+    o += T(0, y + 19, esc(it.l), 'font-size="12" fill="#5d6b78"');
+    o += `<rect x="${l}" y="${y + 4}" width="${W - l - r}" height="22" rx="4" fill="#f1f4f7"/><rect x="${l}" y="${y + 4}" width="${w.toFixed(1)}" height="22" rx="4" fill="${it.cor}"/>`;
+    o += T(l + w + 6, y + 20, it.v == null ? '–' : esc(fmt(it.v)), 'font-size="12" font-weight="700" fill="#24303d"');
+  });
+  return svg(W, H, o);
+}
