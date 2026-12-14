@@ -7,6 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
   MS, N, ReportState, nomeReport, SEMS, SEM_COR, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
+  faixaContr,
 } from '@/lib/model';
 import { chClima, chDev } from '@/lib/charts';
 import { gerarPlanilha, lerPlanilha } from '@/lib/planilha';
@@ -542,14 +543,15 @@ function Acl({ S, set }: { S: ReportState; set: SetFn }) {
 }
 
 function Riscos({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
-  const lim = S.riscos.limite ?? 105, acima = S.riscos.contr != null && S.riscos.contr > lim;
+  const fx = faixaContr(S.riscos.contr, S.riscos.limInf ?? 100, S.riscos.limite ?? 105);
   return (
     <>
       <Card style={{ padding: 16, gap: 14 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
           <NumField label={`Contratação ${S.cfg.ano} (%)`} value={S.riscos.contr} onChange={v => set('riscos.contr', v)} />
-          <NumField label="Limite (%)" value={S.riscos.limite} d={0} w={100} onChange={v => set('riscos.limite', v)} />
-          <Text style={{ fontFamily: font, fontWeight: '700', paddingBottom: 8, color: acima ? c.neg : c.pos }}>{S.riscos.contr == null ? '' : acima ? 'Acima do limite' : 'Dentro do limite'}</Text>
+          <NumField label="Limite inferior (%)" value={S.riscos.limInf} d={0} w={120} onChange={v => set('riscos.limInf', v)} />
+          <NumField label="Limite superior (%)" value={S.riscos.limite} d={0} w={120} onChange={v => set('riscos.limite', v)} />
+          <Text style={{ fontFamily: font, fontWeight: '700', paddingBottom: 8, color: fx === 'dentro' ? c.pos : c.neg }}>{fx == null ? '' : fx === 'dentro' ? 'Dentro da faixa' : fx === 'acima' ? 'Acima do limite superior' : 'Abaixo do limite inferior'}</Text>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
           <NumField label="Parcela B + perdas vs orçamento (R$ mi)" value={S.riscos.pb} onChange={v => set('riscos.pb', v)} w={200} />

@@ -54,7 +54,7 @@ export interface ReportState {
   eco: LinhaEco[];
   gd: { mw: N; mwMes: N; comp: N; compProj: N; saldo: N; tarifa: N; efeito: N; reg: string };
   acl: { part: N; partAnt: N; ucs: N; gwh: N; obs: string };
-  riscos: { contr: N; limite: N; pb: N; pbPeriodo: string; alertas: Alerta[] };
+  riscos: { contr: N; limInf: N; limite: N; pb: N; pbPeriodo: string; alertas: Alerta[] };
   marcos: Marco[];
   nota: string;
   assin: { nome: string; cargo: string };
@@ -82,7 +82,7 @@ export function emptyState(): ReportState {
     semaforo: { mercado: 'ESTÁVEL', receita: 'OK', contratacao: 'OK' },
     mudou: { bullets: ['', '', ''], obs: {} },
     merc: { ano: null, anoVar: null, prox: null, proxVar: null, aprovado: '' },
-    premissas: PREMISSAS_PADRAO.map(([id, nome]) => ({ id, nome, valor: id === 'limite' ? '105%' : '', fonte: '', alterada: '' })),
+    premissas: PREMISSAS_PADRAO.map(([id, nome]) => ({ id, nome, valor: id === 'limite' ? 'Entre 100% e 105% (Decreto 5.163/2004)' : '', fonte: '', alterada: '' })),
     cenarios: [{ nome: 'Orçamento aprovado', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão (oficial)', dataBase: '', gwh: null, vari: null }],
     carga: { proj: null, real: null },
     fat: { mes: '', proj: null, real: null, diasProj: null, diasReal: null },
@@ -91,7 +91,7 @@ export function emptyState(): ReportState {
     eco: ECO_PADRAO.map(nome => ({ nome, sc: '', br: '', divulgacao: '', efeito: '', mexe: '' })),
     gd: { mw: null, mwMes: null, comp: null, compProj: null, saldo: null, tarifa: null, efeito: null, reg: '' },
     acl: { part: null, partAnt: null, ucs: null, gwh: null, obs: '' },
-    riscos: { contr: null, limite: 105, pb: null, pbPeriodo: '', alertas: [] },
+    riscos: { contr: null, limInf: 100, limite: 105, pb: null, pbPeriodo: '', alertas: [] },
     marcos: [],
     nota: NOTA_PADRAO,
     assin: { nome: '', cargo: '' },
@@ -155,13 +155,19 @@ export function somaDias(iso: string, n: number) {
 /** Quinta-feira (prazo de emissão) da semana que começa na segunda informada. */
 export const quintaDe = (segunda: string) => somaDias(segunda, 3);
 
+/** Faixa regulatória da contratação (Decreto 5.163/2004): entre o limite inferior e o superior. */
+export function faixaContr(v: number | null, inf = 100, sup = 105): 'abaixo' | 'dentro' | 'acima' | null {
+  if (v == null) return null;
+  return v < inf ? 'abaixo' : v > sup ? 'acima' : 'dentro';
+}
+
 /* ---------- textos automáticos ---------- */
 export function semaforoTxt(S: PrevSnap) {
-  const C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105;
+  const C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   return {
     mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}${S.merc.anoVar != null ? ` (${sg(S.merc.anoVar)}${nf(Math.abs(S.merc.anoVar), 1)}%)` : ''}`,
     receita: C.totOrc ? `desvio ${pcs(C.desvPct)} (${mm(C.desv)})` : '–',
-    contratacao: S.riscos.contr == null ? '–' : `${nf(S.riscos.contr, 1)}% (limite ${nf(lim, 0)}%)`,
+    contratacao: S.riscos.contr == null ? '–' : `${nf(S.riscos.contr, 1)}% (faixa ${nf(inf, 0)}–${nf(lim, 0)}%)`,
   };
 }
 
@@ -303,7 +309,7 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   const a = st.acl || {};
   b.acl = { part: num(a.part), partAnt: num(a.partAnt), ucs: num(a.ucs), gwh: num(a.gwh), obs: str(a.obs, 400) };
   const rs = st.riscos || {};
-  b.riscos = { contr: num(rs.contr), limite: num(rs.limite) ?? 105, pb: num(rs.pb), pbPeriodo: str(rs.pbPeriodo, 60), alertas: arr(rs.alertas, x => ({ texto: str(x.texto, 600), revisao: !!x.revisao }), 12) };
+  b.riscos = { contr: num(rs.contr), limInf: num(rs.limInf) ?? 100, limite: num(rs.limite) ?? 105, pb: num(rs.pb), pbPeriodo: str(rs.pbPeriodo, 60), alertas: arr(rs.alertas, x => ({ texto: str(x.texto, 600), revisao: !!x.revisao }), 12) };
   b.marcos = arr(st.marcos, x => ({ data: str(x.data, 20), evento: str(x.evento, 200), relevancia: str(x.relevancia, 120) }), 20);
   b.nota = st.nota == null ? NOTA_PADRAO : str(st.nota, 4000);
   b.assin = { nome: str(st.assin?.nome, 120), cargo: str(st.assin?.cargo, 120) };

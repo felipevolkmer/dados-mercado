@@ -3,6 +3,7 @@
 // o que não mudou leva a marca "sem alteração".
 import {
   ReportState, MS, SEM_COR, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
+  faixaContr,
 } from './model';
 import { chRec, chDev, chClima } from './charts';
 import { LOGO_CELESC } from './logoCelesc';
@@ -133,8 +134,9 @@ ${a.obs.trim() ? `<p>${br(a.obs)}</p>` : ''}`;
   const m44 = difere(S, x => x.acl);
 
   // 5. Impactos e riscos
-  const rs = S.riscos, lim = rs.limite ?? 105;
-  const contrTxt = rs.contr == null ? '' : `${nf(rs.contr, 1)}% em ${Y}, ${rs.contr <= lim ? `dentro do limite regulatório de ${nf(lim, 0)}%` : `<span class="alerta">acima do limite regulatório de ${nf(lim, 0)}%</span>`}.`;
+  const rs = S.riscos, lim = rs.limite ?? 105, inf = rs.limInf ?? 100, fx = faixaContr(rs.contr, inf, lim);
+  const faixa = `faixa regulatória de ${nf(inf, 0)}% a ${nf(lim, 0)}% (Decreto 5.163/2004)`;
+  const contrTxt = rs.contr == null ? '' : `${nf(rs.contr, 1)}% em ${Y}, ${fx === 'dentro' ? `dentro da ${faixa}` : `<span class="alerta">${fx === 'acima' ? 'acima' : 'abaixo'} da ${faixa}</span>`}.`;
   const sec5 = `<ul>
 ${rs.contr != null ? `<li${difere(S, x => x.riscos.contr) && tem ? ' style="background:#fff6e0"' : ''}><b>Contratação:</b> ${contrTxt}</li>` : ''}
 ${rs.pb != null ? `<li${difere(S, x => [x.riscos.pb, x.riscos.pbPeriodo]) && tem ? ' style="background:#fff6e0"' : ''}><b>Parcela B + perdas:</b> ${mm(rs.pb)} ${rs.pb >= 0 ? 'acima' : 'abaixo'} do orçamento${rs.pbPeriodo ? ` (${esc(rs.pbPeriodo)})` : ''}.</li>` : ''}

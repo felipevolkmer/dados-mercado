@@ -44,7 +44,7 @@ function abas(S: ReportState): Aba[] {
       ['Saldo de créditos (MWh)', S.gd.saldo], ['Tarifa B1 sem tributos (R$/kWh)', S.gd.tarifa], ['Efeito sobre o mercado faturado (GWh)', S.gd.efeito], ['Regulatório', S.gd.reg],
     ]),
     kv('ACL', [['Participação do ACL na energia faturada (%)', S.acl.part], ['Participação no mês anterior (%)', S.acl.partAnt], ['Migrações no mês (UCs)', S.acl.ucs], ['Migrações no mês (GWh/ano)', S.acl.gwh], ['Observação', S.acl.obs]]),
-    kv('Riscos', [['Contratação (%)', S.riscos.contr], ['Limite de contratação (%)', S.riscos.limite], ['Parcela B + perdas vs orçamento (R$ mi)', S.riscos.pb], ['Período da Parcela B (ex.: jan–out/26)', S.riscos.pbPeriodo]]),
+    kv('Riscos', [['Contratação (%)', S.riscos.contr], ['Limite inferior de contratação (%)', S.riscos.limInf], ['Limite superior de contratação (%)', S.riscos.limite], ['Parcela B + perdas vs orçamento (R$ mi)', S.riscos.pb], ['Período da Parcela B (ex.: jan–out/26)', S.riscos.pbPeriodo]]),
     { nome: 'Alertas', larguras: [90, 26], linhas: [['Alerta', 'Pode exigir revisão de cenário? (Sim/Não)'], ...S.riscos.alertas.map(a => [a.texto, a.revisao ? 'Sim' : 'Não'])] },
     { nome: 'Marcos', larguras: [16, 50, 30], linhas: [['Data (dd/mm/aaaa)', 'Evento', 'Relevância'], ...S.marcos.map(m => [isoBr(m.data), m.evento, m.relevancia])] },
     kv('Textos', [
@@ -196,7 +196,7 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   const ac = kvs('ACL');
   if (ac) S.acl = { part: numero(ac('Participação do ACL')), partAnt: numero(ac('Participação no mês anterior')), ucs: numero(ac('Migrações no mês (UCs)')), gwh: numero(ac('Migrações no mês (GWh')), obs: texto(ac('Observação')) };
   const ri = kvs('Riscos');
-  if (ri) S.riscos = { ...S.riscos, contr: numero(ri('Contratação')), limite: numero(ri('Limite')) ?? 105, pb: numero(ri('Parcela B + perdas')), pbPeriodo: texto(ri('Período')) };
+  if (ri) S.riscos = { ...S.riscos, contr: numero(ri('Contratação')), limInf: numero(ri('Limite inferior')) ?? 100, limite: numero(ri('Limite superior')) ?? numero(ri('Limite de contratação')) ?? 105, pb: numero(ri('Parcela B + perdas')), pbPeriodo: texto(ri('Período')) };
   S.riscos.alertas = tabela('Alertas', false).slice(0, 12).map(l => ({ texto: texto(l[0]), revisao: sna(l[1] ?? null) === 'sim' }));
   S.marcos = tabela('Marcos', false).slice(0, 20).map(l => ({ data: data(l[0]) || texto(l[0]), evento: texto(l[1] ?? null), relevancia: texto(l[2] ?? null) }));
   const tx = kvs('Textos');
