@@ -12,7 +12,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { ReportState, emptyState, cleanState, calc, fmtD, proximoDe, quintaDe, segundaDe } from './model';
+import { ReportState, TipoRel, emptyState, cleanState, calc, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
 import { MODELO_PADRAO, MODELOS } from '@/modelos';
 
 const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
@@ -40,6 +40,8 @@ export interface Relatorio {
   id: string; origem: Origem; titulo: string; modelo: string; status: StatusRel;
   /** Report semanal: número, segunda-feira da semana e se foi aberto automaticamente. */
   numero: number | null; semana: string; automatico: boolean;
+  /** Semanal (numero = semana do ano) ou extraordinário (numero = sequência do ano). */
+  tipo: TipoRel; serieAno: number;
   dataReport: string; ano: number; ref: number; kpi: Kpi;
   createdAt: string; createdBy: Autor; updatedAt: string; updatedBy: Autor;
   versaoAtual: number; enviadoAt: string; enviadoBy: Autor; nota: string;
@@ -68,17 +70,30 @@ function cleanRel(id: string, d: any): Relatorio {
   d = d || {};
   return {
     id, origem: 'relatorio', titulo: s(d.titulo).slice(0, 120) || 'Sem título', modelo: s(d.modelo) || 'mercado', status: cleanStatus(d.status),
-    numero: n(d.numero), semana: s(d.semana).slice(0, 10), automatico: d.automatico === true,
+    ...(() => {
+      const semana = s(d.semana).slice(0, 10), tipo: TipoRel = d.tipo === 'extraordinario' ? 'extraordinario' : 'semanal';
+      // Reports semanais antigos sem número: a semana do ano vem da segunda-feira.
+      const w = tipo === 'semanal' && /^\d{4}-\d{2}-\d{2}$/.test(semana) ? semanaIso(semana) : null;
+      return { tipo, semana, numero: n(d.numero) ?? w?.semana ?? null, serieAno: n(d.serieAno) || w?.ano || Number(s(d.dataReport).slice(0, 4)) || 0, automatico: d.automatico === true };
+    })(),
     dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
     createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy),
     versaoAtual: n(d.versaoAtual) || 1, enviadoAt: s(d.enviadoAt), enviadoBy: autor(d.enviadoBy), nota: s(d.nota).slice(0, 600),
   };
 }
+/** Nome exibido: "Report Semana X de ANO - dd/mm/aaaa" ou "Relatório Extraordinário Y de ANO - dd/mm/aaaa". */
+export const nomeRel = (r: Relatorio | null | undefined) => (!r ? '' : r.origem === 'relatorio' && r.numero != null ? nomeReport(r.tipo, r.numero, r.serieAno, r.dataReport) : r.titulo);
+/** Garante no estado o tipo e o número do relatório (reports criados antes do nome novo). */
+function comNome(st: ReportState, r: Relatorio | null | undefined): ReportState {
+  if (r && r.origem === 'relatorio' && st.cfg.numero == null && r.numero != null) st.cfg = { ...st.cfg, tipo: r.tipo, numero: r.numero, serieAno: r.serieAno };
+  return st;
+}
+
 /** Envios do formato antigo (coleção reports) aparecem como enviados, somente leitura. */
 function legadoEnvio(id: string, d: any): Relatorio {
   d = d || {}; const b = autor(d.by);
   return {
-    id, origem: 'envio-antigo', titulo: `Report ${s(d.dataReport).slice(0, 10).split('-').reverse().join('/')}`, modelo: 'mercado', status: 'enviado', numero: null, semana: '', automatico: false,
+    id, origem: 'envio-antigo', titulo: `Report ${s(d.dataReport).slice(0, 10).split('-').reverse().join('/')}`, modelo: 'mercado', status: 'enviado', numero: null, semana: '', automatico: false, tipo: 'semanal', serieAno: 0,
     dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
     createdAt: s(d.savedAt), createdBy: b, updatedAt: s(d.savedAt), updatedBy: b, versaoAtual: n(d.version) || 1,
     enviadoAt: s(d.savedAt), enviadoBy: b, nota: s(d.note).slice(0, 600), state: d.state,
@@ -126,6 +141,7 @@ export function permissoes(p: Perfil | null): Permissoes {
 type Access = 'loading' | 'signedOut' | 'unverified' | 'checking' | 'pending' | 'blocked' | 'ok' | 'error';
 export type Resultado = { ok: true; n?: number } | { ok: false; conflito: { n: number; nome: string; em: string } };
 export interface NovoRelatorio {
+  /** Ignorado: o nome é gerado (semana do ano ou sequência de extraordinários). */
   titulo: string; data: string; ref: number; modelo?: string; base: string /* id do relatório, 'excel' ou 'branco' */; estado?: ReportState; arquivo?: string;
   /** Abertura automática da semana: id fixo, semana e número. */
   auto?: { id: string; semana: string };
@@ -263,7 +279,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const estadoDe = useCallback(async (r: Relatorio): Promise<ReportState> => {
     if (r.origem !== 'relatorio') return cleanState(r.state);
-    return versaoState(r.id, r.versaoAtual);
+    return comNome(await versaoState(r.id, r.versaoAtual), r);
   }, []);
 
   /** Abre um relatório. Se houver edição minha em andamento nele, retoma de onde parei. */
@@ -279,7 +295,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setReady(true); return;
     }
     const mt = cleanRel(r, m.data());
-    if (versao != null) { definir(r, await versaoState(r, versao), versao, false); setReady(true); return; }
+    if (versao != null) { definir(r, comNome(await versaoState(r, versao), mt), versao, false); setReady(true); return; }
     let st: ReportState | null = null, b = mt.versaoAtual, alt = false;
     if (permissoes(perfilRef.current).editar(mt)) {
       const d = await getDoc(doc(db, 'drafts', user.uid));
@@ -287,6 +303,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (dd && dd.rid === r && dd.alterado) { st = cleanState(dd.state); b = n(dd.base) || mt.versaoAtual; alt = true; }
     }
     if (!st) st = await versaoState(r, mt.versaoAtual);
+    st = comNome(st, mt);
     definir(r, st, b, alt);
     setReady(true);
   }, [user]);
@@ -357,26 +374,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [gravarVersao, gravarDraft]);
 
   const criar = useCallback(async (o: NovoRelatorio) => {
+    // Nome: semanal = semana do ano da segunda-feira; extraordinário = próximo número do ano
+    // (maior número vigente + 1, então o número de um extraordinário excluído no fim da fila é reaproveitado).
+    let tipo: TipoRel, numero: number, serieAno: number;
+    if (o.auto) { const w = semanaIso(o.auto.semana); tipo = 'semanal'; numero = w.semana; serieAno = w.ano; }
+    else {
+      tipo = 'extraordinario'; serieAno = Number(o.data.slice(0, 4));
+      numero = 1 + Math.max(0, ...relatorios.filter(r => r.origem === 'relatorio' && r.tipo === 'extraordinario' && r.serieAno === serieAno).map(r => r.numero || 0));
+    }
+    const id0 = { data: o.data, tipo, numero, serieAno };
     // Base: outro relatório (vira o "anterior" para marcar o que mudou), planilha ou em branco.
     const base = relatorios.find(x => x.id === o.base);
     const ultimo = [...relatorios].filter(r => r.origem === 'relatorio').sort((a, b) => (b.dataReport + b.createdAt).localeCompare(a.dataReport + a.createdAt))[0];
     let st: ReportState;
     if (o.base === 'excel' && o.estado) {
       const ant = ultimo ? await estadoDe(ultimo) : null;
-      st = ant ? { ...proximoDe(ant, { data: o.data }), ...(() => { const { prev: _p, ...x } = cleanState(o.estado); return x; })() } : cleanState(o.estado);
-      if (ant) st.cfg.numero = cleanState(o.estado).cfg.numero ?? (ant.cfg.numero != null ? ant.cfg.numero + 1 : null);
-    } else if (base) st = proximoDe(await estadoDe(base), { data: o.data });
+      const { prev: _p, ...imp } = cleanState(o.estado);
+      st = ant ? { ...proximoDe(ant, id0), ...imp } : cleanState(o.estado);
+    } else if (base) st = proximoDe(await estadoDe(base), id0);
     else st = emptyState();
-    st.cfg.data = o.data; st.cfg.ref = o.ref;
+    st.cfg = { ...st.cfg, data: o.data, ref: o.ref, tipo, numero, serieAno };
+    const titulo = nomeReport(tipo, numero, serieAno, o.data);
     const id = o.auto?.id || 'r' + Date.now().toString(36), agora = new Date().toISOString(), eu = quem();
     const b = writeBatch(db);
     b.set(doc(db, 'relatorios', id), {
-      titulo: o.titulo, modelo: o.modelo || MODELO_PADRAO, status: 'rascunho', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, kpi: kpiDe(st),
+      titulo, tipo, serieAno, modelo: o.modelo || MODELO_PADRAO, status: 'rascunho', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, kpi: kpiDe(st),
       numero: st.cfg.numero, semana: o.auto?.semana || segundaDe(new Date(o.data + 'T12:00:00')), automatico: !!o.auto,
       createdAt: agora, createdBy: eu, updatedAt: agora, updatedBy: eu, versaoAtual: 1, enviadoAt: '', enviadoBy: { uid: '', name: '' }, nota: '',
       baseDe: o.base,
     });
-    const nota = o.auto ? `Aberto automaticamente${base ? ` com os dados de “${base.titulo}”` : ''}` : base ? `Criado a partir de “${base.titulo}”` : o.base === 'excel' ? `Importado da planilha “${(o.arquivo || 'Excel').slice(0, 80)}”` : 'Criado em branco';
+    const nota = o.auto ? `Aberto automaticamente${base ? ` com os dados de “${nomeRel(base)}”` : ''}` : base ? `Criado a partir de “${nomeRel(base)}”` : o.base === 'excel' ? `Importado da planilha “${(o.arquivo || 'Excel').slice(0, 80)}”` : 'Criado em branco';
     b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, acao: 'criacao', nota });
     await b.commit();
     return id;
@@ -393,7 +420,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const ant = relatorios.filter(r => r.modelo === MODELO_PADRAO && r.origem === 'relatorio').sort((a, b) => (b.semana + b.dataReport).localeCompare(a.semana + a.dataReport))[0];
     const quinta = quintaDe(seg);
     // O id fixo impede dois reports na mesma semana: se outra pessoa abriu antes, o banco recusa este.
-    criar({ titulo: `Report semanal ${fmtD(quinta)}`, data: quinta, ref: ant?.ref || Math.max(1, new Date().getMonth()), base: ant ? ant.id : 'branco', auto: { id, semana: seg } }).catch(() => {});
+    criar({ titulo: '', data: quinta, ref: ant?.ref || Math.max(1, new Date().getMonth()), base: ant ? ant.id : 'branco', auto: { id, semana: seg } }).catch(() => {});
   }, [listaPronta, user, nv, relatorios, criar]);
 
   const excluir = useCallback(async (r: string) => {

@@ -3,8 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { Relatorio, STATUS_REL, StatusRel, useApp } from '@/lib/store';
-import { MF, MS, ReportState, fmtD, isoHoje, pc, quintaDe, segundaDe } from '@/lib/model';
+import { Relatorio, STATUS_REL, StatusRel, nomeRel, useApp } from '@/lib/store';
+import { MF, MS, ReportState, fmtD, isoHoje, nomeReport, pc, quintaDe, segundaDe } from '@/lib/model';
 import { MODELOS, Modelo, modeloDe } from '@/modelos';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
 import { exportPdf } from '@/lib/pdf';
@@ -36,7 +36,7 @@ export function ListaRelatorios({ embutido = false, filtroInicial = 'todos' }: {
   const anos = [...new Set(relatorios.map(r => r.dataReport.slice(0, 4)).filter(a => /^\d{4}$/.test(a)))].sort().reverse();
   const base = ordenados.filter(r => (!modelo || r.modelo === modelo) && (!meus || r.createdBy.uid === user?.uid)
     && (!ano || r.dataReport.slice(0, 4) === ano) && (!mes || r.dataReport.slice(5, 7) === mes)
-    && (!ql || `${r.titulo} ${r.nota} ${fmtD(r.dataReport)} ${r.createdBy.name} ${r.updatedBy.name} ${modeloDe(r.modelo).nome}`.toLowerCase().includes(ql)));
+    && (!ql || `${nomeRel(r)} ${r.nota} ${fmtD(r.dataReport)} ${r.createdBy.name} ${r.updatedBy.name} ${modeloDe(r.modelo).nome}`.toLowerCase().includes(ql)));
   const conta = (f: Filtro) => base.filter(r => f === 'todos' || r.status === f).length;
   const lista = base.filter(r => filtro === 'todos' || r.status === filtro);
   const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
@@ -86,8 +86,8 @@ export function ListaRelatorios({ embutido = false, filtroInicial = 'todos' }: {
     const p = prazo(r);
     return (
       <View style={{ gap: 2, flexShrink: 1 }}>
-        <Text numberOfLines={2} style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{r.titulo}</Text>
-        <Text style={[st.muted, { fontSize: 12.5 }]}>{r.numero != null ? `nº ${r.numero} · ` : ''}v{r.versaoAtual}{r.automatico ? ' · aberto automaticamente' : ''}{r.kpi.acc != null ? ` · assertividade ${pc(r.kpi.acc)}` : ''}</Text>
+        <Text numberOfLines={2} style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{nomeRel(r)}</Text>
+        <Text style={[st.muted, { fontSize: 12.5 }]}>v{r.versaoAtual}{r.automatico ? ' · aberto automaticamente' : ''}{r.kpi.acc != null ? ` · assertividade ${pc(r.kpi.acc)}` : ''}</Text>
         {p ? <Text style={{ fontFamily: font, fontSize: 12, fontWeight: '700', color: p.cor }}>{p.txt}</Text> : null}
       </View>
     );
@@ -112,7 +112,7 @@ export function ListaRelatorios({ embutido = false, filtroInicial = 'todos' }: {
             <Text style={[st.h2, { fontSize: 28 }]}>Relatórios</Text>
             <Text style={st.muted}>{pode.criar ? 'Modelos disponíveis e todos os relatórios da equipe, do rascunho ao envio.' : 'Relatórios aprovados e enviados.'}</Text>
           </View>}
-          {pode.criar ? <Btn kind="pri" label="+ Novo relatório" onPress={() => setNovo({ modelo: modelo || MODELOS[0].id })} style={{ minHeight: 44, paddingHorizontal: 18 }} /> : null}
+          {pode.criar ? <Btn kind="pri" label="+ Relatório extraordinário" onPress={() => setNovo({ modelo: modelo || MODELOS[0].id })} style={{ minHeight: 44, paddingHorizontal: 18 }} /> : null}
         </View>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
@@ -190,7 +190,7 @@ export function ListaRelatorios({ embutido = false, filtroInicial = 'todos' }: {
 
       {novo ? <NovoRelatorio aberto modeloId={novo.modelo} onClose={() => setNovo(null)} /> : null}
       <Sheet open={!!confirmar} onClose={() => setConfirmar(null)} title="Você tem alterações não salvas">
-        <Text style={st.muted}>Há alterações suas ainda não salvas em “{pend?.titulo}”. Ao abrir “{confirmar?.titulo}”, elas serão descartadas.</Text>
+        <Text style={st.muted}>Há alterações suas ainda não salvas em “{nomeRel(pend)}”. Ao abrir “{nomeRel(confirmar)}”, elas serão descartadas.</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
           <Btn label="Voltar e salvar antes" onPress={() => { setConfirmar(null); if (pend) router.push({ pathname: '/relatorio/[id]', params: { id: pend.id } }); }} />
           <Btn label="Abrir mesmo assim" kind="danger" onPress={() => { const r = confirmar; setConfirmar(null); if (r) router.push({ pathname: '/relatorio/[id]', params: { id: r.id } }); }} />
@@ -219,13 +219,13 @@ export function Avisos({ onVerAguardando }: { onVerAguardando: () => void }) {
   return (
     <View style={{ gap: 10 }}>
         {pend && pode.editar(pend) ? (
-          <Faixa cor={['#fbeee2', '#efc79f']} texto={<>Você tem alterações ainda não salvas em <Text style={{ fontWeight: '700' }}>“{pend.titulo}”</Text>.</>}>
+          <Faixa cor={['#fbeee2', '#efc79f']} texto={<>Você tem alterações ainda não salvas em <Text style={{ fontWeight: '700' }}>“{nomeRel(pend)}”</Text>.</>}>
             <Btn small kind="pri" label="Continuar editando" onPress={() => router.push({ pathname: '/relatorio/[id]', params: { id: pend.id } })} />
           </Faixa>
         ) : null}
         {daSemana && pode.criar ? (
           <Faixa cor={hoje >= quintaDe(seg) ? ['#fbe4e2', '#efb5b0'] : ['#e6eef7', '#c5d6ea']} texto={<>
-            <Text style={{ fontWeight: '700' }}>{daSemana.titulo}{daSemana.numero != null ? ` (nº ${daSemana.numero})` : ''}</Text>
+            <Text style={{ fontWeight: '700' }}>{nomeRel(daSemana)}</Text>
             {` · ${STATUS_REL[daSemana.status].l.toLowerCase()} · emissão ${hoje === quintaDe(seg) ? 'hoje' : hoje > quintaDe(seg) ? 'atrasada desde ' + fmtD(quintaDe(seg)) : 'até quinta, ' + fmtD(quintaDe(seg))}, para estar disponível na sexta de manhã.`}
           </>}>
             <Btn small kind="pri" label={pode.editar(daSemana) ? 'Preencher' : 'Abrir'} onPress={() => router.push({ pathname: daSemana.status === 'rascunho' && pode.editar(daSemana) ? '/relatorio/[id]/dados' : '/relatorio/[id]', params: { id: daSemana.id } })} />
@@ -287,7 +287,7 @@ function CardModelo({ m, on, rels, onPress, onNovo }: { m: Modelo; on: boolean; 
       <View style={{ padding: 14, gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <Text style={{ fontFamily: font, fontSize: 15.5, fontWeight: '600', color: c.ink }}>{m.nome}</Text>
-          {onNovo ? <Pressable onPress={onNovo} hitSlop={8} accessibilityLabel={`Novo ${m.nome}`}><Text style={{ fontFamily: font, fontWeight: '700', fontSize: 13, color: c.navy }}>+ Novo</Text></Pressable> : null}
+          {onNovo ? <Pressable onPress={onNovo} hitSlop={8} accessibilityLabel={`Novo ${m.nome}`}><Text style={{ fontFamily: font, fontWeight: '700', fontSize: 13, color: c.navy }}>+ Extraordinário</Text></Pressable> : null}
         </View>
         <Text numberOfLines={2} style={[st.muted, { fontSize: 12.5 }]}>{m.descricao}</Text>
         <Text style={[st.muted, { fontSize: 12 }]}>{rels.length} {rels.length === 1 ? 'relatório' : 'relatórios'}{ult ? ` · último enviado em ${fmtD(ult.dataReport)}` : ''}</Text>
@@ -311,8 +311,13 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
   const M = modeloDe(modeloId);
   const enviados = relatorios.filter(r => r.status === 'enviado' && r.modelo === M.id).sort((a, b) => (b.dataReport + b.enviadoAt).localeCompare(a.dataReport + a.enviadoAt));
   const ultimo = enviados[0];
+  // Próximo número de extraordinário do ano: maior vigente + 1.
+  const proximoNome = (iso: string) => {
+    const ano = Number((iso || hojeISO()).slice(0, 4));
+    const n = 1 + Math.max(0, ...relatorios.filter(r => r.origem === 'relatorio' && r.tipo === 'extraordinario' && r.serieAno === ano).map(r => r.numero || 0));
+    return nomeReport('extraordinario', n, ano, iso);
+  };
   const [base, setBase] = useState('excel');
-  const [titulo, setTitulo] = useState('');
   const [data, setData] = useState('');
   const [ref, setRef] = useState(10);
   const [busy, setBusy] = useState(false);
@@ -326,7 +331,6 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
     setBase(baseInicial || (ultimo ? ultimo.id : 'excel'));
     setRef(ultimo ? ultimo.ref : Math.max(1, new Date().getMonth()));
     setData(hojeISO());
-    setTitulo(`Report semanal ${fmtD(hojeISO())}`);
   }
   if (!aberto && prep) setPrep(false);
 
@@ -347,30 +351,34 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
   };
 
   return (
-    <Sheet open={aberto} onClose={onClose} title={`Novo relatório · ${M.nome}`}>
+    <Sheet open={aberto} onClose={onClose} title="Novo relatório extraordinário">
       <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ gap: 12 }}>
+        <Text style={[st.muted, { fontSize: 13 }]}>Os reports semanais abrem sozinhos toda segunda-feira. Use este relatório para análises fora da rotina; ele recebe o próximo número de extraordinário do ano.</Text>
         <Text style={st.lbl}>Usar os dados de</Text>
         {ultimo ? (
           <Opcao on={base === ultimo.id} onPress={() => { setBase(ultimo.id); setRef(ultimo.ref); }}
-            l={`Último report enviado: ${ultimo.titulo}`}
+            l={`Último report enviado: ${nomeRel(ultimo)}`}
             d={`Enviado ${quando(ultimo.enviadoAt)} · até ${MS[ultimo.ref - 1]}/${ultimo.ano}${ultimo.kpi.acc != null ? ` · assertividade ${pc(ultimo.kpi.acc)}` : ''}`} />
         ) : null}
         <Opcao on={base === 'excel'} onPress={() => setBase('excel')} l="Importar planilha Excel"
-          d={plan ? `Arquivo: ${plan.nome}` : 'Arquivo .xlsx no formato do modelo (abas Parâmetros, Mercado, Receita, Clima, Indústria e Textos).'} />
+          d={plan ? `Arquivo: ${plan.nome}` : 'Arquivo .xlsx no layout fixo do modelo (baixe o modelo abaixo, já preenchido com o último report).'} />
         {base === 'excel' ? (
           <View style={{ gap: 8, paddingLeft: 28 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Btn small kind={plan ? 'sec' : 'pri'} label={plan ? 'Trocar arquivo' : 'Escolher arquivo…'} onPress={importar} />
               {podeBaixar ? <Btn small label={baixando ? 'Gerando…' : ultimo ? 'Baixar modelo com os dados do último' : 'Baixar modelo em branco'} disabled={baixando} onPress={baixarModelo} /> : null}
             </View>
-            {plan ? <Text style={[st.muted, { fontSize: 12.5, color: c.pos }]}>Planilha lida: mercado, receita, clima e indústria carregados.</Text> : null}
+            {plan ? <Text style={[st.muted, { fontSize: 12.5, color: c.pos }]}>Planilha lida: todas as seções carregadas.</Text> : null}
             {plan?.avisos.map(a => <Text key={a} style={[st.muted, { fontSize: 12.5, color: c.acc }]}>{a}</Text>)}
             <Text style={[st.muted, { fontSize: 12.5 }]}>Os mapas de anomalia não vêm da planilha: envie as imagens na aba Dados.</Text>
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-          <View style={{ gap: 5, flexGrow: 2, flexBasis: 220 }}><Text style={st.lbl}>Título</Text><TextInput value={titulo} onChangeText={setTitulo} maxLength={120} style={st.inp} /></View>
-          <DateField label="Data do report" value={data} onChange={setData} style={{ flexBasis: 140 }} />
+          <DateField label="Data do relatório" value={data} onChange={setData} style={{ flexBasis: 160, flexGrow: 0 }} />
+          <View style={{ gap: 5, flexGrow: 2, flexBasis: 260, justifyContent: 'flex-end' }}>
+            <Text style={st.lbl}>Nome (gerado automaticamente)</Text>
+            <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '700', color: c.ink, paddingVertical: 10 }}>{data ? proximoNome(data) : '–'}</Text>
+          </View>
         </View>
         <Text style={st.lbl}>Receita realizada até</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -386,12 +394,11 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
         <Btn label="Cancelar" onPress={onClose} />
         <Btn label={busy ? 'Criando…' : 'Criar relatório'} kind="pri" disabled={busy || (base === 'excel' && !plan)} onPress={async () => {
-          if (!titulo.trim()) { setErr('Dê um título ao relatório.'); return; }
           if (!data) { setErr('Informe a data do report (dd/mm/aaaa).'); return; }
           if (base === 'excel' && !plan) { setErr('Escolha a planilha para importar.'); return; }
           setBusy(true); setErr('');
           try {
-            const id = await criar({ titulo: titulo.trim(), data, ref, modelo: M.id, base, estado: base === 'excel' ? plan?.estado : undefined, arquivo: plan?.nome });
+            const id = await criar({ titulo: '', data, ref, modelo: M.id, base, estado: base === 'excel' ? plan?.estado : undefined, arquivo: plan?.nome });
             onClose(); router.push({ pathname: '/relatorio/[id]/dados', params: { id } });
           } catch (e: any) { setErr(e?.code === 'permission-denied' ? 'Sem permissão para criar relatórios.' : 'Não foi possível criar. Tente de novo.'); }
           setBusy(false);

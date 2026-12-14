@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, ReportState, SEMS, SEM_COR, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
+  MS, N, ReportState, nomeReport, SEMS, SEM_COR, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
 } from '@/lib/model';
 import { chClima, chDev } from '@/lib/charts';
 import { gerarPlanilha, lerPlanilha } from '@/lib/planilha';
@@ -55,7 +55,7 @@ export default function Dados() {
       setImp({ nome: f.nome, ...lerPlanilha(f.bytes) });
     } catch (e: any) { setMsg(e?.message || 'Não foi possível ler a planilha.'); }
   };
-  const baixar = () => baixarArquivo(`Report Mercado${S.cfg.numero != null ? ' nº ' + S.cfg.numero : ''} ${fmtD(S.cfg.data).split('/').join('-')}.xlsx`, gerarPlanilha(S), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const baixar = () => baixarArquivo(`${nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data).split('/').join('-')}.xlsx`, gerarPlanilha(S), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
   return (
     <ScrollView contentContainerStyle={{ padding: wide ? 28 : 14, paddingBottom: 64, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
@@ -136,7 +136,7 @@ export default function Dados() {
           <Btn label="Cancelar" onPress={() => setImp(null)} />
           <Btn label="Importar" kind="pri" onPress={() => {
             const novo = imp!.estado;
-            replace({ ...novo, clima: { ...novo.clima, imgs: S.clima.imgs }, prev: S.prev });
+            replace({ ...novo, cfg: { ...novo.cfg, tipo: S.cfg.tipo, numero: S.cfg.numero, serieAno: S.cfg.serieAno }, clima: { ...novo.clima, imgs: S.clima.imgs }, prev: S.prev });
             setImp(null); setMsg('');
           }} />
         </View>
@@ -215,12 +215,15 @@ function Cabecalho({ S, set }: { S: ReportState; set: SetFn }) {
     <>
       <Card style={{ padding: 16, gap: 14 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-          <NumField label="Número do report" value={S.cfg.numero} d={0} w={140} onChange={v => set('cfg.numero', v == null ? null : Math.round(v))} />
           <DateField label="Data do report (emissão)" value={S.cfg.data} onChange={v => set('cfg.data', v)} style={{ flexBasis: 170 }} />
           <DateField label="Dados atualizados até" value={S.cfg.dataBase} onChange={v => set('cfg.dataBase', v)} style={{ flexBasis: 170 }} />
           <Field label="Ano de referência" value={String(S.cfg.ano)} inputMode="numeric" onChange={v => { const n = parseInt(v, 10); if (n > 1999 && n < 2100) set('cfg.ano', n); }} box={{ flexBasis: 120 }} />
         </View>
-        <Field box={COL} label="Título" value={S.cfg.titulo} onChange={v => set('cfg.titulo', v)} />
+        <View style={{ gap: 4 }}>
+          <Text style={st.lbl}>Nome do relatório (gerado automaticamente)</Text>
+          <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '700', color: c.ink }}>{nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data)}</Text>
+        </View>
+        <Field box={COL} label="Título da folha" value={S.cfg.titulo} onChange={v => set('cfg.titulo', v)} />
       </Card>
       <Card style={{ padding: 16, gap: 14 }}>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Semáforo</Text>

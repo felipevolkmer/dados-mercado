@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { Relatorio, STATUS_REL, useApp } from '@/lib/store';
+import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MS, ReportState, SEM_COR, calc, fmtD, mm, mudancas, nf, pc, pcs, semaforoTxt, sg } from '@/lib/model';
 import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
@@ -47,15 +47,15 @@ export default function Painel() {
             <Text style={{ fontFamily: font, fontSize: 13.5, color: '#cfdbe7' }}>{nome ? `Olá, ${nome}` : 'Bem-vindo'} · Diretoria de Regulação</Text>
             <Text style={{ fontFamily: font, fontSize: narrow ? 24 : 30, fontWeight: '700', color: '#fff' }}>Painel de mercado</Text>
             <Text style={{ fontFamily: font, fontSize: 13.5, color: '#cfdbe7' }}>
-              {atual ? `${atual.numero != null ? `Report nº ${atual.numero} · ` : ''}${fmtD(atual.dataReport)}${pronto?.cfg.dataBase ? ` · dados até ${fmtD(pronto.cfg.dataBase)}` : ''}` : 'Nenhum report ainda'}
+              {atual ? `${nomeRel(atual)}${pronto?.cfg.dataBase ? ` · dados até ${fmtD(pronto.cfg.dataBase)}` : ''}` : 'Nenhum report ainda'}
               {atual && atual.status !== 'enviado' ? ` · ${STATUS_REL[atual.status].l.toLowerCase()}` : ''}
             </Text>
           </View>
           {atual ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
               {semanais.length > 1 ? (
-                <Dropdown label="Report" value={atual.id} minWidth={narrow ? 200 : 230} onChange={v => setEscolhido(v)}
-                  options={semanais.filter(r => r.status === 'enviado' || pode.criar).map(r => ({ v: r.id, l: `${r.numero != null ? `nº ${r.numero} · ` : ''}${fmtD(r.dataReport)}${r.status !== 'enviado' ? ` (${STATUS_REL[r.status].l.toLowerCase()})` : ''}` }))} />
+                <Dropdown label="Report" value={atual.id} minWidth={narrow ? 260 : 340} onChange={v => setEscolhido(v)}
+                  options={semanais.filter(r => r.status === 'enviado' || pode.criar).map(r => ({ v: r.id, l: `${nomeRel(r)}${r.status !== 'enviado' ? ` (${STATUS_REL[r.status].l.toLowerCase()})` : ''}` }))} />
               ) : null}
               <Btn label={narrow ? "↓ PDF completo" : "↓ Baixar PDF do relatório completo"} kind="pri" disabled={!pronto} onPress={pdf} style={{ backgroundColor: '#f2a516', borderColor: '#f2a516', minHeight: 44 }} />
             </View>
