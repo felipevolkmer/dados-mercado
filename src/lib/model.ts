@@ -284,7 +284,8 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   const s = st.semaforo || {};
   b.semaforo = { mercado: sem(s.mercado, 'ESTÁVEL'), receita: sem(s.receita, 'OK'), contratacao: sem(s.contratacao, 'OK') };
   const mu = st.mudou || {};
-  b.mudou = { bullets: arr(mu.bullets, x => str(x), 6), obs: {} };
+  // bullets são textos (não objetos): não passam pelo arr(), que troca itens não-objeto por {}
+  b.mudou = { bullets: Array.isArray(mu.bullets) ? mu.bullets.slice(0, 6).map((x: unknown) => (typeof x === 'string' ? x.slice(0, 2000) : '')) : [], obs: {} };
   if (!b.mudou.bullets.length) b.mudou.bullets = ['', '', ''];
   Object.entries(mu.obs || {}).slice(0, 80).forEach(([k, v]) => { b.mudou.obs[str(k, 120)] = str(v, 200); });
   const me = st.merc || {};
@@ -337,3 +338,34 @@ export function proximoDe(base: ReportState, o: { data: string; numero?: N; tipo
   return st;
 }
 export const emptyNums = nul;
+
+/* ---------- mescla de edição desatualizada ---------- */
+const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const SECAO_L: Record<string, string> = {
+  cfg: 'Cabeçalho', semaforo: 'Semáforo', mudou: 'O que mudou', merc: 'Mercado', premissas: 'Premissas', cenarios: 'Cenários',
+  carga: 'Realizado x projetado', fat: 'Realizado x projetado', rec: 'Receita tarifária', clima: 'Clima', eco: 'Economia',
+  gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Impactos e riscos', marcos: 'Próximos marcos', nota: 'Nota metodológica', assin: 'Assinatura',
+};
+function mescla(base: any, meu: any, deles: any, prefere: 'meu' | 'deles', caminho: string, conflitos: Set<string>): any {
+  if (igual(meu, base)) return deles;          // não mexi: fica a versão nova
+  if (igual(deles, base) || igual(meu, deles)) return meu; // só eu mexi (ou mexemos igual)
+  const obj = (x: any) => x && typeof x === 'object';
+  if (obj(base) && obj(meu) && obj(deles) && Array.isArray(meu) === Array.isArray(deles) && Array.isArray(base) === Array.isArray(meu)
+    && (!Array.isArray(meu) || (meu.length === deles.length && meu.length === base.length))) {
+    const out: any = Array.isArray(meu) ? [] : {};
+    for (const k of new Set([...Object.keys(base), ...Object.keys(meu), ...Object.keys(deles)])) out[k] = mescla(base[k], meu[k], deles[k], prefere, caminho || k, conflitos);
+    return out;
+  }
+  conflitos.add(caminho);
+  return prefere === 'meu' ? meu : deles;
+}
+/**
+ * Aplica as alterações que fiz sobre uma versão antiga (base) por cima da versão mais nova (deles).
+ * Campos que só eu mudei entram; os que só a outra pessoa mudou ficam; nos que os dois mudaram vale `prefere`.
+ */
+export function mesclarEdicao(base: ReportState, meu: ReportState, deles: ReportState, prefere: 'meu' | 'deles' = 'meu') {
+  const conflitos = new Set<string>();
+  const out = mescla({ ...base, prev: null }, { ...meu, prev: null }, { ...deles, prev: null }, prefere, '', conflitos) as ReportState;
+  out.prev = deles.prev;
+  return { estado: cleanState(out), conflitos: [...new Set([...conflitos].map(k => SECAO_L[k] || k))], mudou: !igual(cleanState(out), deles) };
+}
