@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Slot, router, useLocalSearchParams, usePathname } from 'expo-router';
-import { STATUS_REL, useApp } from '@/lib/store';
+import { STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MF, fmtD, quintaDe } from '@/lib/model';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Sheet, Spinner, c, font, st } from '@/components/ui';
@@ -49,12 +49,12 @@ export default function RelatorioLayout() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 260, gap: 4 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '600', color: c.ink }}>{meta.titulo}</Text>
+                <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '600', color: c.ink }}>{nomeRel(meta)}</Text>
                 <Tag fg={sr.fg} bg={sr.bg}>{sr.l}</Tag>
                 {meta.origem === 'relatorio' ? <Tag fg={c.navy} bg="#e8eef4">v{vendoVersao ?? meta.versaoAtual}</Tag> : <Tag fg={c.mute} bg={c.surf2}>formato antigo</Tag>}
               </View>
               <Text style={[st.muted, { fontSize: 13 }]}>
-                {S.cfg.numero != null ? `Report nº ${S.cfg.numero} · ` : ''}emissão {fmtD(S.cfg.data)} · dados até {fmtD(S.cfg.dataBase)}{meta.semana && meta.status !== 'enviado' ? ` · prazo ${fmtD(quintaDe(meta.semana))}` : ''}{meta.automatico ? ' · aberto automaticamente' : ''}
+                emissão {fmtD(S.cfg.data)} · dados até {fmtD(S.cfg.dataBase)}{meta.semana && meta.status !== 'enviado' ? ` · prazo ${fmtD(quintaDe(meta.semana))}` : ''}{meta.automatico ? ' · aberto automaticamente' : ''}
               </Text>
               <Text style={[st.muted, { fontSize: 12.5 }]}>
                 Criado por {quemFoi(meta.createdBy, user?.uid)} {quando(meta.createdAt)} · Última modificação por {quemFoi(meta.updatedBy, user?.uid)} {quando(meta.updatedAt)}
@@ -126,7 +126,7 @@ export default function RelatorioLayout() {
         </View>}
         onConfirm={async nota => { conflito(await aprovar(nota)); flash('Relatório aprovado e enviado.'); }} />
       <Sheet open={modal === 'excluir'} onClose={() => !excluindo && setModal('')} title="Excluir relatório?">
-        <Text style={st.muted}>{meta.origem === 'relatorio' ? `“${meta.titulo}” e suas ${meta.versaoAtual} ${meta.versaoAtual === 1 ? 'versão' : 'versões'}` : `“${meta.titulo}”`} {meta.origem === 'relatorio' ? 'deixam' : 'deixa'} de aparecer para toda a equipe. Não dá para desfazer.</Text>
+        <Text style={st.muted}>{meta.origem === 'relatorio' ? `“${nomeRel(meta)}” e suas ${meta.versaoAtual} ${meta.versaoAtual === 1 ? 'versão' : 'versões'}` : `“${nomeRel(meta)}”`} {meta.origem === 'relatorio' ? 'deixam' : 'deixa'} de aparecer para toda a equipe. Não dá para desfazer.</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
           <Btn label="Cancelar" disabled={excluindo} onPress={() => setModal('')} />
           <Btn label={excluindo ? 'Excluindo…' : 'Excluir relatório'} kind="danger" disabled={excluindo} onPress={async () => {

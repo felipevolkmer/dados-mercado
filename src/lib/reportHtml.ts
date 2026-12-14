@@ -2,7 +2,7 @@
 // Regra de ouro: tudo aparece, e o que mudou desde o report anterior fica destacado;
 // o que não mudou leva a marca "sem alteração".
 import {
-  ReportState, MS, SEM_COR, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
+  ReportState, MS, SEM_COR, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
 } from './model';
 import { chRec, chDev, chClima } from './charts';
 import { LOGO_CELESC } from './logoCelesc';
@@ -64,7 +64,7 @@ export function reportHtml(S: ReportState) {
   const trc = (m: boolean) => (tem && m ? ' class="mud"' : '');
   /** Título de seção com "sem alteração" quando nada nela mudou. */
   const h2 = (t: string, m: boolean) => `<h2>${t}${tem && !m ? '<span class="sec-ok">· sem alteração</span>' : ''}</h2>`;
-  const P = S.prev;
+  const P = S.prev, nome = nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data);
 
   // 0. Cabeçalho
   const sem = (['mercado', 'receita', 'contratacao'] as const).map(k => {
@@ -146,10 +146,10 @@ ${rs.alertas.filter(x => x.texto.trim()).map((x, i) => `<li${difere(S, y => y.ri
   const sec6 = S.marcos.length ? `<table class="t"><tr><th>Data</th><th>Evento</th><th>Relevância</th></tr>${S.marcos.map((m, i) => `<tr${trc(difere(S, x => x.marcos[i]))}><td style="white-space:nowrap">${esc(/^\d{4}-\d{2}-\d{2}$/.test(m.data) ? fmtD(m.data) : m.data)}</td><td>${vz(m.evento)}</td><td>${vz(m.relevancia)}</td></tr>`).join('')}</table>` : '<p class="vz">Nenhum marco informado.</p>';
   const m6 = difere(S, x => x.marcos);
 
-  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(S.cfg.titulo)} ${S.cfg.numero != null ? 'nº ' + S.cfg.numero : ''}</title><style>${CSS}</style></head><body>
-<table class="pg"><thead><tr><td><div class="hdr"><img src="${LOGO_CELESC}" alt="Celesc"><div><b>Diretoria de Regulação</b>Report Mercado${S.cfg.numero != null ? ' nº ' + S.cfg.numero : ''} · ${esc(fmtD(S.cfg.data))}</div></div></td></tr></thead><tbody><tr><td>
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(nome)}</title><style>${CSS}</style></head><body>
+<table class="pg"><thead><tr><td><div class="hdr"><img src="${LOGO_CELESC}" alt="Celesc"><div><b>Diretoria de Regulação</b>${esc(nome)}</div></div></td></tr></thead><tbody><tr><td>
 <h1>${esc(S.cfg.titulo)}</h1>
-<p class="sub">Report nº ${S.cfg.numero ?? '–'} · ${esc(fmtD(S.cfg.data))} · Dados atualizados até ${esc(fmtD(S.cfg.dataBase))}</p>
+<p class="sub"><b>${esc(nome)}</b> · Dados atualizados até ${esc(fmtD(S.cfg.dataBase))}</p>
 <div class="sem">${sem}</div>
 <p class="leg">Classificação: OK / ESTÁVEL / ATENÇÃO / CRÍTICO.${tem ? ' Linhas em amarelo mudaram desde o report anterior.' : ''}</p>
 <h2>1. O que mudou nesta semana</h2>${sec1}${sec1b}

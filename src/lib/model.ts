@@ -5,6 +5,19 @@ export const MS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set'
 export const MF = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 export type N = number | null;
+export type TipoRel = 'semanal' | 'extraordinario';
+/** Semana do ano (ISO 8601) e o ano a que ela pertence, de uma data aaaa-mm-dd. */
+export function semanaIso(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number), x = new Date(Date.UTC(y, m - 1, d));
+  const dia = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - dia + 3);
+  const ano = x.getUTCFullYear(), p = new Date(Date.UTC(ano, 0, 4));
+  return { semana: 1 + Math.round(((x.getTime() - p.getTime()) / 864e5 - 3 + ((p.getUTCDay() + 6) % 7)) / 7), ano };
+}
+/** Nome do relatório: "Report Semana X de ANO - dd/mm/aaaa" ou "Relatório Extraordinário Y de ANO - dd/mm/aaaa". */
+export function nomeReport(tipo: TipoRel, numero: N, ano: number, data: string) {
+  const d = data ? String(data).slice(0, 10).split('-').reverse().join('/') : '';
+  return `${tipo === 'extraordinario' ? 'Relatório Extraordinário' : 'Report Semana'} ${numero ?? '?'} de ${ano}${d ? ' - ' + d : ''}`;
+}
 export type Sem = 'OK' | 'ESTÁVEL' | 'ATENÇÃO' | 'CRÍTICO';
 export const SEMS: Sem[] = ['OK', 'ESTÁVEL', 'ATENÇÃO', 'CRÍTICO'];
 /** Cor de cada nível do semáforo: [texto, fundo]. */
@@ -23,7 +36,8 @@ export interface Marco { data: string; evento: string; relevancia: string }
 export interface MapaImg { l: string; src: string }
 
 export interface ReportState {
-  cfg: { titulo: string; numero: N; data: string; dataBase: string; ano: number; ref: number; un: string };
+  /** tipo e numero formam o nome: semana do ano (semanal) ou sequência do ano (extraordinário). */
+  cfg: { titulo: string; tipo: TipoRel; numero: N; serieAno: number; data: string; dataBase: string; ano: number; ref: number; un: string };
   semaforo: { mercado: Sem; receita: Sem; contratacao: Sem };
   /** Seção 1: leitura da semana (2 ou 3 bullets) e observações por indicador da tabela. */
   mudou: { bullets: string[]; obs: Record<string, string> };
@@ -64,7 +78,7 @@ export const isoHoje = (d = new Date()) => `${d.getFullYear()}-${String(d.getMon
 export function emptyState(): ReportState {
   const d = new Date(), ano = d.getFullYear();
   return {
-    cfg: { titulo: 'Report Mercado – Diretoria de Regulação', numero: null, data: isoHoje(d), dataBase: '', ano, ref: Math.max(1, d.getMonth()), un: 'GWh' },
+    cfg: { titulo: 'Report Mercado – Diretoria de Regulação', tipo: 'semanal', numero: null, serieAno: ano, data: isoHoje(d), dataBase: '', ano, ref: Math.max(1, d.getMonth()), un: 'GWh' },
     semaforo: { mercado: 'ESTÁVEL', receita: 'OK', contratacao: 'OK' },
     mudou: { bullets: ['', '', ''], obs: {} },
     merc: { ano: null, anoVar: null, prox: null, proxVar: null, aprovado: '' },
@@ -228,7 +242,6 @@ export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' 
 export function missing(S: ReportState): Record<SecId, number> {
   const r = S.cfg.ref, C = calc(S);
   const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, marcos: 0, nota: 0 };
-  if (S.cfg.numero == null) m.cabecalho++;
   if (!S.cfg.dataBase) m.cabecalho++;
   if (!S.mudou.bullets.some(b => b.trim())) m.mudou++;
   [S.merc.ano, S.merc.prox].forEach(v => { if (v == null) m.premissas++; });
@@ -259,7 +272,7 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   st = st && typeof st === 'object' ? st : {};
   const c = st.cfg || {};
   b.cfg = {
-    titulo: str(c.titulo, 200) || b.cfg.titulo, numero: num(c.numero), data: str(c.data, 10) || b.cfg.data, dataBase: str(c.dataBase, 10),
+    titulo: str(c.titulo, 200) || b.cfg.titulo, tipo: c.tipo === 'extraordinario' ? 'extraordinario' : 'semanal', numero: num(c.numero), serieAno: num(c.serieAno) || num(c.ano) || b.cfg.ano, data: str(c.data, 10) || b.cfg.data, dataBase: str(c.dataBase, 10),
     ano: num(c.ano) || b.cfg.ano, ref: Math.min(12, Math.max(1, num(c.ref) || b.cfg.ref)), un: str(c.un, 20) || 'GWh',
   };
   const s = st.semaforo || {};
@@ -303,13 +316,15 @@ export function cleanState(st: any): ReportState {
   return { ...limpar(st, true), prev: st && typeof st === 'object' && st.prev ? cleanSnap(st.prev) : null };
 }
 /** Novo report a partir de outro: copia os dados e guarda o anterior para comparação. */
-export function proximoDe(base: ReportState, o: { data: string; numero?: N }): ReportState {
+export function proximoDe(base: ReportState, o: { data: string; numero?: N; tipo?: TipoRel; serieAno?: number }): ReportState {
   const st = cleanState(JSON.parse(JSON.stringify(base)));
   const { prev: _p, ...snap } = cleanState(JSON.parse(JSON.stringify(base)));
   snap.clima.imgs = snap.clima.imgs.map(im => ({ ...im, src: '' }));
   st.prev = snap;
   st.cfg.data = o.data;
-  st.cfg.numero = o.numero ?? (base.cfg.numero != null ? base.cfg.numero + 1 : null);
+  st.cfg.numero = o.numero ?? null;
+  st.cfg.tipo = o.tipo ?? 'semanal';
+  st.cfg.serieAno = o.serieAno ?? st.cfg.serieAno;
   st.mudou = { bullets: ['', '', ''], obs: {} };
   st.premissas = st.premissas.map(p => ({ ...p, alterada: '' }));
   st.eco = st.eco.map(e => ({ ...e, mexe: '' }));

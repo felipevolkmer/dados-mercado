@@ -30,6 +30,8 @@ Relatórios enviados não são editados por ninguém. As alterações ficam numa
 
 ### Report Mercado semanal
 
+- **Nomes:** os semanais se chamam “Report Semana X de ANO - dd/mm/aaaa” (X = semana do ano, ISO 8601; data = emissão, na quinta). Os extraordinários, criados em “+ Relatório extraordinário”, se chamam “Relatório Extraordinário Y de ANO - dd/mm/aaaa”, com Y sequencial no ano: o próximo número é o maior vigente + 1, então o número de um extraordinário excluído no fim da fila volta a ser usado.
+
 - **Abertura automática:** toda segunda-feira, o primeiro editor, aprovador ou master que entra no app abre o report da semana (id `semanal-AAAA-MM-DD`, com a segunda-feira), copiando os dados do report anterior e guardando uma cópia dele para comparação. O id fixo impede dois reports na mesma semana. Editores podem editar esses reports abertos automaticamente.
 - **Prazo:** emissão (aprovação) até quinta-feira, para estar disponível na sexta de manhã. O app avisa quando o prazo é hoje ou está atrasado.
 - **Regra de ouro:** o report compara cada seção com o anterior. Tudo aparece, o que mudou fica destacado em amarelo e o que não mudou leva a marca “sem alteração”. A seção 1 (“O que mudou”) é montada sozinha com os indicadores que mudaram, e o editor escreve 2 ou 3 bullets de leitura.

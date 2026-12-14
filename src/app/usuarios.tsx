@@ -1,5 +1,6 @@
 // Gestão de usuários: aprovar cadastros, bloquear, definir o perfil (visualizador, editor, aprovador, master) e convidar.
 // Visível e permitido apenas para o usuário master (também garantido em firestore.rules).
+import { Redirect } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
@@ -66,7 +67,8 @@ export default function Usuarios() {
   const ql = q.trim().toLowerCase();
   const shown = list.filter(u => (f === 'todos' || u.status === f) && (!ql || `${u.name} ${u.email}`.toLowerCase().includes(ql)));
 
-  if (!isMaster) return <Center><Text style={st.h2}>Acesso restrito</Text><Text style={st.muted}>Somente o usuário master pode gerenciar usuários.</Text></Center>;
+  // Só o master acessa; os demais perfis (inclusive visualizador) voltam para o painel.
+  if (!isMaster) return <Redirect href="/" />;
   if (!users) return <Center><Spinner /></Center>;
 
   const act = async (fn: () => Promise<void>) => { setErr(''); try { await fn(); } catch { setErr('A alteração não foi salva. Verifique sua conexão e permissões.'); } };
