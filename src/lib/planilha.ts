@@ -1,57 +1,56 @@
-// Planilha Excel (.xlsx) do Report Mercado: gera o modelo e lê os dados preenchidos.
+// Planilha Excel (.xlsx) do Report Mercado semanal, em layout fixo: gera o modelo
+// (já preenchido com os dados de um report) e lê os dados preenchidos.
 // Um .xlsx é um zip de arquivos XML; aqui só usamos o necessário (texto e número).
 import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
-import { MS, N, ReportState, emptyState, parseNum } from './model';
+import { MS, N, PREMISSAS_PADRAO, ReportState, SEMS, Sem, SNA, emptyState, parseNum } from './model';
 
 type Cel = string | number | null;
 type Aba = { nome: string; linhas: Cel[][]; larguras: number[] };
 
-const IND = ['Mensal', 'Interanual', 'Acumulado no ano', 'Acumulado 12 meses'];
 const CLIMA: [keyof ReportState['clima'], string][] = [['hist', 'Média histórica'], ['ant', 'Ano anterior'], ['antR', 'Ranking ano anterior'], ['atu', 'Ano atual'], ['atuR', 'Ranking ano atual']];
 const isoBr = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split('-').reverse().join('/') : d);
+const snaTxt = (v: SNA) => (v === 'sim' ? 'Sim' : v === 'nao' ? 'Não' : '');
+const kv = (nome: string, pares: [string, Cel][], larg = [44, 70]): Aba => ({ nome, larguras: larg, linhas: [['Campo', 'Valor'], ...pares.map(([k, v]) => [k, v])] });
 
 /* ---------- montar as abas a partir do relatório ---------- */
 function abas(S: ReportState): Aba[] {
   const Y = S.cfg.ano;
   return [
-    { nome: 'Parâmetros', larguras: [40, 50], linhas: [
-      ['Campo', 'Valor'],
-      ['Título do report', S.cfg.titulo],
-      ['Ano de referência', S.cfg.ano],
-      ['Orçamento aprovado em', S.cfg.orcEm],
-      ['Unidade do mercado', S.cfg.un],
-      ['Fonte das variáveis econômicas', S.cfg.fEcon],
-      ['Fonte das variáveis climáticas', S.cfg.fClima],
-      ['Anos no histórico climático', S.clima.n],
-      ['Início do histórico climático', S.clima.ini],
-      ['Carga diária disponível até (dd/mm/aaaa)', isoBr(S.txt.carga)],
-      ['Indústria: mês de referência', S.ind.mes],
-      ['Indústria: link da fonte', S.ind.link],
-    ] },
-    { nome: 'Mercado', larguras: [30, 20, 12, 12, 12], linhas: [
-      ['Cenário', 'Realizado até', Y - 1, Y, Y + 1],
-      ...S.merc.map(m => [m.nome, m.ate, ...m.v]),
-    ] },
-    { nome: 'Receita', larguras: [10, 14, 14, 14], linhas: [
-      ['Mês', 'Orçamento', 'Realizado', 'Projeção'],
-      ...MS.map((m, i) => [m, S.rec.orc[i], S.rec.real[i], S.rec.proj[i]]),
-    ] },
-    { nome: 'Clima', larguras: [10, 16, 14, 20, 14, 20], linhas: [
-      ['Mês', ...CLIMA.map(c => c[1])],
-      ...MS.map((m, i) => [m, ...CLIMA.map(([k]) => (S.clima[k] as N[])[i])]),
-    ] },
-    { nome: 'Indústria', larguras: [24, 12, 12], linhas: [
-      ['Variação (%)', 'SC', 'Brasil'],
-      ...IND.map((l, i) => [l, S.ind.sc[i], S.ind.br[i]]),
-    ] },
-    { nome: 'Textos', larguras: [30, 100], linhas: [
-      ['Campo', 'Texto'],
-      ['Contexto econômico', S.ind.ctx],
-      ['Anomalia: título', S.anom.titulo],
-      ['Anomalia: premissa', S.anom.premissa],
-      ['Anomalia: fonte', S.anom.fonte],
-      ['Parágrafo final', S.txt.fech],
-    ] },
+    kv('Cabeçalho', [
+      ['Título', S.cfg.titulo], ['Número do report', S.cfg.numero], ['Data do report (dd/mm/aaaa)', isoBr(S.cfg.data)], ['Dados atualizados até (dd/mm/aaaa)', isoBr(S.cfg.dataBase)],
+      ['Ano de referência', S.cfg.ano], ['Receita realizada até (mês 1 a 12)', S.cfg.ref], ['Unidade do mercado', S.cfg.un],
+      ['Semáforo mercado (OK, ESTÁVEL, ATENÇÃO, CRÍTICO)', S.semaforo.mercado], ['Semáforo receita', S.semaforo.receita], ['Semáforo contratação', S.semaforo.contratacao],
+    ]),
+    kv('Mercado', [
+      [`Mercado ${Y} oficial (GWh)`, S.merc.ano], [`Variação ${Y} (%)`, S.merc.anoVar], [`Mercado ${Y + 1} oficial (GWh)`, S.merc.prox], [`Variação ${Y + 1} (%)`, S.merc.proxVar], ['Cenário aprovado em', S.merc.aprovado],
+    ]),
+    { nome: 'Cenários', larguras: [30, 16, 16, 14], linhas: [['Cenário', 'Data-base', 'Mercado (GWh)', `Var. vs ${Y - 1} (%)`], ...S.cenarios.map(c => [c.nome, c.dataBase, c.gwh, c.vari])] },
+    { nome: 'Premissas', larguras: [28, 60, 36, 12], linhas: [['Premissa', 'Valor vigente', 'Fonte / data', 'Alterada? (Sim/Não)'], ...S.premissas.map(p => [p.nome, p.valor, p.fonte, snaTxt(p.alterada)])] },
+    kv('Realizado', [
+      ['Carga do mês acumulada – projetada (MWh)', S.carga.proj], ['Carga do mês acumulada – realizada (MWh)', S.carga.real],
+      ['Último mês faturado (ex.: nov/26)', S.fat.mes], ['Mercado faturado – projetado (GWh)', S.fat.proj], ['Mercado faturado – realizado (GWh)', S.fat.real],
+      ['Dias faturados – projetado', S.fat.diasProj], ['Dias faturados – realizado', S.fat.diasReal],
+    ]),
+    { nome: 'Receita', larguras: [10, 14, 14, 14], linhas: [['Mês', 'Orçamento', 'Realizado', 'Projeção'], ...MS.map((m, i) => [m, S.rec.orc[i], S.rec.real[i], S.rec.proj[i]])] },
+    { nome: 'Clima', larguras: [10, 16, 14, 20, 14, 20], linhas: [['Mês', ...CLIMA.map(c => c[1])], ...MS.map((m, i) => [m, ...CLIMA.map(([k]) => (S.clima[k] as N[])[i])])] },
+    { nome: 'Clima – meses', larguras: [14, 30, 16, 50], linhas: [['Mês', 'Sensação térmica vs média', 'Ranking', 'Efeito no mercado'], ...S.clima.meses.map(m => [m.mes, m.sensacao, m.ranking, m.efeito])] },
+    kv('Clima – previsão', [
+      ['Período da previsão', S.clima.prevPeriodo], ['Previsão', S.clima.prevTexto], ['Efeito estimado (GWh)', S.clima.prevEfeito], ['Fonte / data', S.clima.prevFonte],
+      ['Anos no histórico', S.clima.n], ['Início do histórico', S.clima.ini],
+    ]),
+    { nome: 'Economia', larguras: [36, 12, 12, 14, 24, 14], linhas: [['Indicador', 'SC', 'Brasil', 'Divulgação', 'Efeito na projeção', 'Mexe na projeção? (Sim/Não)'], ...S.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito, snaTxt(e.mexe)])] },
+    kv('GD', [
+      ['Potência instalada (MW)', S.gd.mw], ['Acréscimo no mês (MW)', S.gd.mwMes], ['Energia compensada no mês (GWh)', S.gd.comp], ['Energia compensada projetada (GWh)', S.gd.compProj],
+      ['Saldo de créditos (MWh)', S.gd.saldo], ['Tarifa B1 sem tributos (R$/kWh)', S.gd.tarifa], ['Efeito sobre o mercado faturado (GWh)', S.gd.efeito], ['Regulatório', S.gd.reg],
+    ]),
+    kv('ACL', [['Participação do ACL na energia faturada (%)', S.acl.part], ['Participação no mês anterior (%)', S.acl.partAnt], ['Migrações no mês (UCs)', S.acl.ucs], ['Migrações no mês (GWh/ano)', S.acl.gwh], ['Observação', S.acl.obs]]),
+    kv('Riscos', [['Contratação (%)', S.riscos.contr], ['Limite de contratação (%)', S.riscos.limite], ['Parcela B + perdas vs orçamento (R$ mi)', S.riscos.pb], ['Período da Parcela B (ex.: jan–out/26)', S.riscos.pbPeriodo]]),
+    { nome: 'Alertas', larguras: [90, 26], linhas: [['Alerta', 'Pode exigir revisão de cenário? (Sim/Não)'], ...S.riscos.alertas.map(a => [a.texto, a.revisao ? 'Sim' : 'Não'])] },
+    { nome: 'Marcos', larguras: [16, 50, 30], linhas: [['Data (dd/mm/aaaa)', 'Evento', 'Relevância'], ...S.marcos.map(m => [isoBr(m.data), m.evento, m.relevancia])] },
+    kv('Textos', [
+      ['Leitura 1', S.mudou.bullets[0] || ''], ['Leitura 2', S.mudou.bullets[1] || ''], ['Leitura 3', S.mudou.bullets[2] || ''], ['Observação da receita', S.rec.obs],
+      ['Nota metodológica', S.nota], ['Assinatura – nome', S.assin.nome], ['Assinatura – cargo', S.assin.cargo],
+    ], [30, 100]),
   ];
 }
 
@@ -140,40 +139,75 @@ function data(v: Cel): string {
 /** Lê a planilha no formato do modelo. Devolve o relatório e avisos do que não foi encontrado. */
 export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: string[] } {
   const A = lerAbas(bytes), S = emptyState(), avisos: string[] = [];
-  const aba = (n: string) => { const a = A[n.toLowerCase()] ?? A[semAcento(n)] ?? Object.entries(A).find(([k]) => semAcento(k) === semAcento(n))?.[1]; if (!a) avisos.push(`Aba “${n}” não encontrada.`); return a; };
-  const porRotulo = (linhas: Cel[][]) => { const m: Record<string, Cel> = {}; linhas.slice(1).forEach(l => { if (l[0] != null) m[semAcento(String(l[0]))] = l[1] ?? null; }); return m; };
+  const aba = (n: string, aviso = true) => { const a = A[n.toLowerCase()] ?? Object.entries(A).find(([k]) => semAcento(k) === semAcento(n))?.[1]; if (!a && aviso) avisos.push(`Aba “${n}” não encontrada.`); return a; };
+  /** Aba campo/valor: busca pelo começo do rótulo (sem acento). */
+  const kvs = (n: string) => {
+    const linhas = aba(n); if (!linhas) return null;
+    const m = linhas.slice(1).filter(l => l[0] != null).map(l => [semAcento(String(l[0])), l[1] ?? null] as [string, Cel]);
+    return (k: string) => m.find(([r]) => r.startsWith(semAcento(k)))?.[1] ?? null;
+  };
+  const tabela = (n: string, aviso = true) => (aba(n, aviso) || []).slice(1).filter(l => l.some(c => c != null && c !== ''));
   const mesIdx = (v: Cel, i: number) => { const s = semAcento(texto(v)).slice(0, 3), k = MS.findIndex(m => semAcento(m) === s); return k >= 0 ? k : i; };
+  const sna = (v: Cel): SNA => { const t = semAcento(texto(v)); return t.startsWith('s') ? 'sim' : t.startsWith('n') ? 'nao' : ''; };
+  const sem = (v: Cel, d: Sem): Sem => { const t = texto(v).toUpperCase().normalize('NFC'); return SEMS.find(x => x === t || semAcento(x) === semAcento(t)) ?? d; };
+  const pos = (v: Cel, lo: number, hi: number) => { const x = numero(v); return x != null && x >= lo && x <= hi ? Math.round(x) : null; };
 
-  const p = aba('Parâmetros');
-  if (p) {
-    const m = porRotulo(p), g = (k: string) => m[semAcento(k)] ?? null;
-    if (texto(g('Título do report'))) S.cfg.titulo = texto(g('Título do report'));
-    const ano = numero(g('Ano de referência')); if (ano && ano > 1999 && ano < 2100) S.cfg.ano = Math.round(ano);
-    S.cfg.orcEm = texto(g('Orçamento aprovado em'));
-    if (texto(g('Unidade do mercado'))) S.cfg.un = texto(g('Unidade do mercado'));
-    S.cfg.fEcon = texto(g('Fonte das variáveis econômicas'));
-    S.cfg.fClima = texto(g('Fonte das variáveis climáticas'));
-    const n = numero(g('Anos no histórico climático')); if (n) S.clima.n = Math.round(n);
-    const ini = numero(g('Início do histórico climático')); if (ini) S.clima.ini = Math.round(ini);
-    S.txt.carga = data(g('Carga diária disponível até (dd/mm/aaaa)'));
-    S.ind.mes = texto(g('Indústria: mês de referência'));
-    S.ind.link = texto(g('Indústria: link da fonte'));
+  const cab = kvs('Cabeçalho');
+  if (cab) {
+    if (texto(cab('Título'))) S.cfg.titulo = texto(cab('Título'));
+    S.cfg.numero = pos(cab('Número'), 0, 100000);
+    S.cfg.data = data(cab('Data do report')) || S.cfg.data;
+    S.cfg.dataBase = data(cab('Dados atualizados'));
+    S.cfg.ano = pos(cab('Ano de referência'), 2000, 2100) ?? S.cfg.ano;
+    S.cfg.ref = pos(cab('Receita realizada'), 1, 12) ?? S.cfg.ref;
+    if (texto(cab('Unidade'))) S.cfg.un = texto(cab('Unidade'));
+    S.semaforo = { mercado: sem(cab('Semáforo mercado'), 'ESTÁVEL'), receita: sem(cab('Semáforo receita'), 'OK'), contratacao: sem(cab('Semáforo contratação'), 'OK') };
   }
   const me = aba('Mercado');
-  if (me) me.slice(1, 4).forEach((l, k) => { S.merc[k] = { nome: texto(l[0]) || S.merc[k].nome, ate: texto(l[1]), v: [numero(l[2] ?? null), numero(l[3] ?? null), numero(l[4] ?? null)] }; });
-  const re = aba('Receita');
-  if (re) re.slice(1, 13).forEach((l, i) => { const k = mesIdx(l[0], i); S.rec.orc[k] = numero(l[1] ?? null); S.rec.real[k] = numero(l[2] ?? null); S.rec.proj[k] = numero(l[3] ?? null); });
+  if (me) {
+    const v = (i: number) => numero(me[i]?.[1] ?? null);
+    S.merc = { ano: v(1), anoVar: v(2), prox: v(3), proxVar: v(4), aprovado: texto(me[5]?.[1] ?? null) };
+  }
+  const ce = tabela('Cenários', false);
+  if (ce.length) S.cenarios = ce.slice(0, 12).map(l => ({ nome: texto(l[0]), dataBase: texto(l[1] ?? null), gwh: numero(l[2] ?? null), vari: numero(l[3] ?? null) }));
+  const pr = tabela('Premissas');
+  if (pr.length) S.premissas = pr.slice(0, 30).map((l, i) => {
+    const nome = texto(l[0]), padrao = PREMISSAS_PADRAO.find(([, n]) => semAcento(n) === semAcento(nome));
+    return { id: padrao ? padrao[0] : `p${i}-${semAcento(nome).replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`, nome, valor: texto(l[1] ?? null), fonte: texto(l[2] ?? null), alterada: sna(l[3] ?? null) };
+  });
+  const re = kvs('Realizado');
+  if (re) {
+    S.carga = { proj: numero(re('Carga do mês acumulada – projetada')), real: numero(re('Carga do mês acumulada – realizada')) };
+    S.fat = { mes: texto(re('Último mês faturado')), proj: numero(re('Mercado faturado – projetado')), real: numero(re('Mercado faturado – realizado')), diasProj: numero(re('Dias faturados – projetado')), diasReal: numero(re('Dias faturados – realizado')) };
+  }
+  const rc = aba('Receita');
+  if (rc) rc.slice(1, 13).forEach((l, i) => { const k = mesIdx(l[0], i); S.rec.orc[k] = numero(l[1] ?? null); S.rec.real[k] = numero(l[2] ?? null); S.rec.proj[k] = numero(l[3] ?? null); });
   const cl = aba('Clima');
   if (cl) cl.slice(1, 13).forEach((l, i) => { const k = mesIdx(l[0], i); CLIMA.forEach(([c], j) => { (S.clima[c] as N[])[k] = numero(l[j + 1] ?? null); }); });
-  const ind = aba('Indústria');
-  if (ind) ind.slice(1, 5).forEach((l, i) => { S.ind.sc[i] = numero(l[1] ?? null); S.ind.br[i] = numero(l[2] ?? null); });
-  const tx = aba('Textos');
-  if (tx) {
-    const m = porRotulo(tx), g = (k: string) => texto(m[semAcento(k)] ?? null);
-    S.ind.ctx = g('Contexto econômico'); S.anom.titulo = g('Anomalia: título'); S.anom.premissa = g('Anomalia: premissa'); S.anom.fonte = g('Anomalia: fonte');
-    if (g('Parágrafo final')) S.txt.fech = g('Parágrafo final');
+  S.clima.meses = tabela('Clima – meses', false).slice(0, 12).map(l => ({ mes: texto(l[0]), sensacao: texto(l[1] ?? null), ranking: texto(l[2] ?? null), efeito: texto(l[3] ?? null) }));
+  const cp = kvs('Clima – previsão');
+  if (cp) {
+    S.clima.prevPeriodo = texto(cp('Período')); S.clima.prevTexto = texto(cp('Previsão')); S.clima.prevEfeito = numero(cp('Efeito')); S.clima.prevFonte = texto(cp('Fonte'));
+    S.clima.n = pos(cp('Anos no histórico'), 1, 200) ?? S.clima.n; S.clima.ini = pos(cp('Início do histórico'), 1900, 2100) ?? S.clima.ini;
   }
-  const algum = [...S.merc.flatMap(m => m.v), ...S.rec.orc, ...S.rec.real, ...S.clima.hist].some(v => v != null);
-  if (!algum) throw new Error('Não encontrei números na planilha. Use o modelo (botão “Baixar modelo”) e mantenha os nomes das abas.');
+  const ec = tabela('Economia');
+  if (ec.length) S.eco = ec.slice(0, 20).map(l => ({ nome: texto(l[0]), sc: texto(l[1] ?? null), br: texto(l[2] ?? null), divulgacao: texto(l[3] ?? null), efeito: texto(l[4] ?? null), mexe: sna(l[5] ?? null) }));
+  const gd = kvs('GD');
+  if (gd) S.gd = { mw: numero(gd('Potência')), mwMes: numero(gd('Acréscimo')), comp: numero(gd('Energia compensada no mês')), compProj: numero(gd('Energia compensada projetada')), saldo: numero(gd('Saldo')), tarifa: numero(gd('Tarifa')), efeito: numero(gd('Efeito')), reg: texto(gd('Regulatório')) };
+  const ac = kvs('ACL');
+  if (ac) S.acl = { part: numero(ac('Participação do ACL')), partAnt: numero(ac('Participação no mês anterior')), ucs: numero(ac('Migrações no mês (UCs)')), gwh: numero(ac('Migrações no mês (GWh')), obs: texto(ac('Observação')) };
+  const ri = kvs('Riscos');
+  if (ri) S.riscos = { ...S.riscos, contr: numero(ri('Contratação')), limite: numero(ri('Limite')) ?? 105, pb: numero(ri('Parcela B + perdas')), pbPeriodo: texto(ri('Período')) };
+  S.riscos.alertas = tabela('Alertas', false).slice(0, 12).map(l => ({ texto: texto(l[0]), revisao: sna(l[1] ?? null) === 'sim' }));
+  S.marcos = tabela('Marcos', false).slice(0, 20).map(l => ({ data: data(l[0]) || texto(l[0]), evento: texto(l[1] ?? null), relevancia: texto(l[2] ?? null) }));
+  const tx = kvs('Textos');
+  if (tx) {
+    S.mudou.bullets = [texto(tx('Leitura 1')), texto(tx('Leitura 2')), texto(tx('Leitura 3'))];
+    S.rec.obs = texto(tx('Observação da receita'));
+    if (texto(tx('Nota metodológica'))) S.nota = texto(tx('Nota metodológica'));
+    S.assin = { nome: texto(tx('Assinatura – nome')), cargo: texto(tx('Assinatura – cargo')) };
+  }
+  const algum = [S.merc.ano, S.carga.real, ...S.rec.orc, ...S.rec.real, ...S.clima.atu].some(v => v != null);
+  if (!algum) throw new Error('Não encontrei números na planilha. Use o modelo (botão “Baixar planilha”) e mantenha os nomes das abas.');
   return { estado: S, avisos };
 }

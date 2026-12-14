@@ -1,6 +1,6 @@
 // Gráficos do relatório gerados como SVG (texto). O mesmo SVG é exibido no app
 // (react-native-svg / SvgXml) e embutido no PDF.
-import { MS, ReportState, calc, nf, pc, pcs, sg, ord, N } from './model';
+import { MS, ReportState, calc, nf, pcs, sg, ord, N } from './model';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const FONT = 'font-family="Inter, Arial, sans-serif"';
@@ -14,33 +14,6 @@ function axisY(lo: number, hi: number, step: number, y: (v: number) => number, f
     o += `<line x1="${l}" x2="${W - 8}" y1="${yy}" y2="${yy}" stroke="#eceff2"/>` + T(l - 6, yy + 4, fmt(v), 'text-anchor="end" font-size="10.5" fill="#8a96a3"');
   }
   return o;
-}
-
-export function chMerc(S: ReportState) {
-  const W = 720, H = 330, cols = [['#f28c28', '#fde3c8', '#b85d0a'], ['#a9a9a9', '#e6e6e6', '#555'], ['#2f7fd6', '#cfe2fb', '#1c5aa6']];
-  const all = S.merc.flatMap(c => c.v).filter((v): v is number => v != null);
-  if (!all.length) return '';
-  const lo = Math.min(...all), hi = Math.max(...all), C = calc(S), pw = (W - 40) / 3, bw = 62, base = 290;
-  let o = '';
-  S.merc.forEach((c, k) => {
-    const x0 = k * (pw + 20), [fc, tc, dk] = cols[k];
-    o += `<rect x="${x0 + 10}" y="6" width="${pw - 20}" height="46" rx="8" fill="${tc}"/>`;
-    const nm = c.nome, cut = nm.includes(' - ') ? nm.indexOf(' - ') : nm.lastIndexOf(' ', 18) > 0 ? nm.lastIndexOf(' ', 18) : 18;
-    const parts = nm.length > 18 ? [nm.slice(0, cut), nm.slice(cut).replace(/^ - /, '')] : [nm];
-    parts.forEach((p, i) => (o += T(x0 + pw / 2, parts.length > 1 ? 25 + i * 17 : 34, esc(p.trim()), `text-anchor="middle" font-size="15" font-weight="700" fill="${dk}"`)));
-    c.v.forEach((v, j) => {
-      const bx = x0 + (pw - 3 * bw - 16) / 2 + j * (bw + 8);
-      if (v == null) return;
-      const h = 140 + 60 * (hi > lo ? (v - lo) / (hi - lo) : 0.5);
-      o += `<rect x="${bx}" y="${base - h}" width="${bw}" height="${h}" fill="${fc}"/>`;
-      o += T(bx + bw / 2, base - h + 20, nf(v, 0), `text-anchor="middle" font-size="13" font-weight="700" fill="${k === 1 ? '#222' : '#fff'}"`);
-      const g = C.g[k][j];
-      if (j && g != null) o += T(bx + bw / 2, base - h - 9, pc(g, 2), 'text-anchor="middle" font-size="13" font-weight="700" fill="#222"');
-      o += T(bx + bw / 2, base + 22, S.cfg.ano - 1 + j, 'text-anchor="middle" font-size="13" font-weight="700" fill="#222"');
-    });
-    o += `<line x1="${x0 + 8}" x2="${x0 + pw - 8}" y1="${base}" y2="${base}" stroke="#bbb"/>`;
-  });
-  return svg(W, H, o);
 }
 
 export function chRec(S: ReportState) {
@@ -78,7 +51,7 @@ export function chDev(S: ReportState) {
     const pos = v >= 0, c = pos ? '#169c89' : '#d65a5a', orc = S.rec.orc[i], p = orc ? v / orc : 0, yt = pos ? y(v) : y(0), h = Math.abs(y(v) - y(0));
     o += `<rect x="${cx - bw / 2}" y="${yt}" width="${bw}" height="${Math.max(h, 1)}" fill="${c}"/>`;
     const ly = pos ? y(v) - 18 : y(v) + 13;
-    o += T(cx, ly, sg(v) + nf(Math.abs(v), 1) + ' MM', 'text-anchor="middle" font-size="10.5" font-weight="700" fill="#24303d"') + T(cx, ly + 11, '(' + pcs(p) + ')', 'text-anchor="middle" font-size="10" font-weight="700" fill="#24303d"');
+    o += T(cx, ly, sg(v) + nf(Math.abs(v), 1) + ' mi', 'text-anchor="middle" font-size="10.5" font-weight="700" fill="#24303d"') + T(cx, ly + 11, '(' + pcs(p) + ')', 'text-anchor="middle" font-size="10" font-weight="700" fill="#24303d"');
     if (i === C.iMaxAbs) o += T(cx, pos ? ly - 13 : ly + 25, 'maior desvio', 'text-anchor="middle" font-size="10" fill="#6b7785"');
   });
   return svg(W, H, o);
@@ -136,14 +109,6 @@ export const chClima = (S: ReportState) => {
     { yl: 'Sensação térmica média (°C)', rankLbl: true, l: 52, smooth: true, zero: true, H: 330 },
   );
 };
-const pctLbl = (v: N) => (v == null ? null : (v > 0 ? '+' : '') + nf(v, 1) + '%');
-export const chInd = (S: ReportState) =>
-  lineCh(
-    [{ v: S.ind.sc, c: '#1f77b4', lab: S.ind.sc.map(pctLbl) }, { v: S.ind.br, c: '#f28c28', lab: S.ind.br.map(pctLbl) }],
-    ['Mensal*', 'Interanual', 'Acum. no ano', 'Acum. 12 meses'],
-    { yl: 'Variação da produção industrial (%)', fmtY: v => nf(v, 0), l: 52 },
-  );
-
 /** Evolução do desvio projetado entre envios (aba Histórico). */
 export function chEvo(pts: { label: string; v: number }[], W: number, H: number, colors: { ink: string; mute: string; line: string; pos: string; neg: string; surf: string }) {
   if (pts.length < 2 || W < 50) return '';

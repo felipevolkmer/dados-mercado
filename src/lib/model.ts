@@ -1,55 +1,96 @@
-// Modelo de dados, cálculos e textos automáticos do Report Mercado.
+// Modelo de dados do Report Mercado semanal: estrutura, cálculos, comparação com o
+// report anterior e textos automáticos. Nenhum dado real fica no código.
 
 export const MS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 export const MF = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 export type N = number | null;
+export type Sem = 'OK' | 'ESTÁVEL' | 'ATENÇÃO' | 'CRÍTICO';
+export const SEMS: Sem[] = ['OK', 'ESTÁVEL', 'ATENÇÃO', 'CRÍTICO'];
+/** Cor de cada nível do semáforo: [texto, fundo]. */
+export const SEM_COR: Record<Sem, [string, string]> = {
+  OK: ['#0e7f6e', '#e3f3f0'], 'ESTÁVEL': ['#2f5f8f', '#e6eef7'], 'ATENÇÃO': ['#9a5b14', '#fbeee2'], 'CRÍTICO': ['#b3261e', '#fbe4e2'],
+};
+/** Sim / não / automático (compara com o report anterior). */
+export type SNA = '' | 'sim' | 'nao';
 
-export interface Cenario { nome: string; ate: string; v: N[] }
+export interface Premissa { id: string; nome: string; valor: string; fonte: string; alterada: SNA }
+export interface CenarioHist { nome: string; dataBase: string; gwh: N; vari: N }
+export interface MesClima { mes: string; sensacao: string; ranking: string; efeito: string }
+export interface LinhaEco { nome: string; sc: string; br: string; divulgacao: string; efeito: string; mexe: SNA }
+export interface Alerta { texto: string; revisao: boolean }
+export interface Marco { data: string; evento: string; relevancia: string }
 export interface MapaImg { l: string; src: string }
+
 export interface ReportState {
-  cfg: { titulo: string; ano: number; ref: number; data: string; orcEm: string; un: string; classif: string; fEcon: string; fClima: string };
-  merc: Cenario[];
-  rec: { orc: N[]; real: N[]; proj: N[] };
-  clima: { n: number; ini: number; hist: N[]; ant: N[]; antR: N[]; atu: N[]; atuR: N[] };
-  ind: { mes: string; sc: N[]; br: N[]; link: string; ctx: string };
-  anom: { titulo: string; premissa: string; fonte: string; imgs: MapaImg[] };
-  txt: { carga: string; fech: string };
-  edits: Record<string, string>;
+  cfg: { titulo: string; numero: N; data: string; dataBase: string; ano: number; ref: number; un: string };
+  semaforo: { mercado: Sem; receita: Sem; contratacao: Sem };
+  /** Seção 1: leitura da semana (2 ou 3 bullets) e observações por indicador da tabela. */
+  mudou: { bullets: string[]; obs: Record<string, string> };
+  /** Cenário oficial de mercado (GWh) e data de aprovação. */
+  merc: { ano: N; anoVar: N; prox: N; proxVar: N; aprovado: string };
+  premissas: Premissa[];
+  cenarios: CenarioHist[];
+  /** Seção 3. */
+  carga: { proj: N; real: N };
+  fat: { mes: string; proj: N; real: N; diasProj: N; diasReal: N };
+  rec: { orc: N[]; real: N[]; proj: N[]; obs: string };
+  /** Seção 4.1. */
+  clima: { n: number; ini: number; hist: N[]; ant: N[]; antR: N[]; atu: N[]; atuR: N[]; meses: MesClima[]; prevPeriodo: string; prevTexto: string; prevEfeito: N; prevFonte: string; imgs: MapaImg[] };
+  eco: LinhaEco[];
+  gd: { mw: N; mwMes: N; comp: N; compProj: N; saldo: N; tarifa: N; efeito: N; reg: string };
+  acl: { part: N; partAnt: N; ucs: N; gwh: N; obs: string };
+  riscos: { contr: N; limite: N; pb: N; pbPeriodo: string; alertas: Alerta[] };
+  marcos: Marco[];
+  nota: string;
+  assin: { nome: string; cargo: string };
+  /** Cópia do report anterior (sem imagens), usada para marcar o que mudou. */
+  prev: PrevSnap | null;
 }
+export type PrevSnap = Omit<ReportState, 'prev'>;
 
 const nul = (n: number): N[] => Array.from({ length: n }, () => null);
+export const NOTA_PADRAO =
+  'Os ajustes das projeções de mercado consistem na incorporação do realizado do mês e nova projeção para os meses seguintes, com as premissas econômicas e climáticas disponíveis na data da revisão. O desvio de receita tarifária é a diferença entre a receita do cenário orçamentário aprovado e a receita projetada para o ano, considerando o realizado até o último mês faturado.';
+export const PREMISSAS_PADRAO: [string, string][] = [
+  ['clima', 'Clima'], ['economia', 'Economia'], ['gd', 'Geração distribuída'], ['acl', 'Migração para o ACL'],
+  ['tarifa', 'Tarifa B1 vigente'], ['limite', 'Limite de contratação'],
+];
+export const ECO_PADRAO = ['Produção industrial (YoY)', 'Produção industrial – acumulado no ano', 'PIB – Focus', 'Selic – Focus', 'Varejo SC', 'Serviços SC'];
 
-/** Relatório vazio: só a estrutura e os textos-padrão, sem nenhum número. */
+export const isoHoje = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Relatório vazio: só a estrutura e os textos fixos, sem nenhum número. */
 export function emptyState(): ReportState {
   const d = new Date(), ano = d.getFullYear();
-  const iso = `${ano}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return {
-    cfg: { titulo: 'Report Mercado', ano, ref: Math.max(1, d.getMonth()), data: iso, orcEm: '', un: 'GWh', classif: 'Interno', fEcon: '', fClima: '' },
-    merc: [
-      { nome: 'Orçamento aprovado', ate: '', v: nul(3) },
-      { nome: 'Cenário anterior', ate: '', v: nul(3) },
-      { nome: 'Cenário atual', ate: '', v: nul(3) },
-    ],
-    rec: { orc: nul(12), real: nul(12), proj: nul(12) },
-    clima: { n: 27, ini: 2000, hist: nul(12), ant: nul(12), antR: nul(12), atu: nul(12), atuR: nul(12) },
-    ind: { mes: '', sc: nul(4), br: nul(4), link: '', ctx: '' },
-    anom: { titulo: '', premissa: '', fonte: '', imgs: [{ l: '', src: '' }, { l: '', src: '' }, { l: '', src: '' }] },
-    txt: {
-      carga: '',
-      fech: 'Com os dados da carga diária disponíveis até {carga} entende-se que o cenário enviado no início desse mês ({cenario} realizado) segue sendo a melhor projeção para os anos de {ano} e {ano1}. Nos próximos dias a DR terá acesso aos dados do faturamento realizado do mês de {proxmes} e atualizaremos esse report.',
-    },
-    edits: {},
+    cfg: { titulo: 'Report Mercado – Diretoria de Regulação', numero: null, data: isoHoje(d), dataBase: '', ano, ref: Math.max(1, d.getMonth()), un: 'GWh' },
+    semaforo: { mercado: 'ESTÁVEL', receita: 'OK', contratacao: 'OK' },
+    mudou: { bullets: ['', '', ''], obs: {} },
+    merc: { ano: null, anoVar: null, prox: null, proxVar: null, aprovado: '' },
+    premissas: PREMISSAS_PADRAO.map(([id, nome]) => ({ id, nome, valor: id === 'limite' ? '105%' : '', fonte: '', alterada: '' })),
+    cenarios: [{ nome: 'Orçamento aprovado', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão (oficial)', dataBase: '', gwh: null, vari: null }],
+    carga: { proj: null, real: null },
+    fat: { mes: '', proj: null, real: null, diasProj: null, diasReal: null },
+    rec: { orc: nul(12), real: nul(12), proj: nul(12), obs: '' },
+    clima: { n: 27, ini: 2000, hist: nul(12), ant: nul(12), antR: nul(12), atu: nul(12), atuR: nul(12), meses: [], prevPeriodo: '', prevTexto: '', prevEfeito: null, prevFonte: '', imgs: [{ l: '', src: '' }, { l: '', src: '' }, { l: '', src: '' }] },
+    eco: ECO_PADRAO.map(nome => ({ nome, sc: '', br: '', divulgacao: '', efeito: '', mexe: '' })),
+    gd: { mw: null, mwMes: null, comp: null, compProj: null, saldo: null, tarifa: null, efeito: null, reg: '' },
+    acl: { part: null, partAnt: null, ucs: null, gwh: null, obs: '' },
+    riscos: { contr: null, limite: 105, pb: null, pbPeriodo: '', alertas: [] },
+    marcos: [],
+    nota: NOTA_PADRAO,
+    assin: { nome: '', cargo: '' },
+    prev: null,
   };
 }
 
 /* ---------- formatação ---------- */
 export const nf = (v: unknown, d = 1) => (v == null || v === '' || isNaN(Number(v)) ? '–' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
-export const sg = (v: number) => (v > 0 ? '+' : v < 0 ? '-' : '');
+export const sg = (v: number) => (v > 0 ? '+' : v < 0 ? '–' : '');
 export const pc = (v: number, d = 1) => nf(v * 100, d) + '%';
 export const pcs = (v: number, d = 1) => sg(v) + nf(Math.abs(v * 100), d) + '%';
-export const pcAbs = (v: number, d = 1) => nf(Math.abs(v * 100), d) + '%';
-export const mm = (v: number, d = 0) => sg(v) + 'R$ ' + nf(Math.abs(v), d) + ' MM';
+export const mm = (v: number, d = 0) => sg(v) + 'R$ ' + nf(Math.abs(v), d) + ' mi';
 export const ord = (n: N) => (n == null ? '–' : n + 'ª');
 export const yy = (y: number) => String(y).slice(-2);
 export const fmtD = (d?: string) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '–');
@@ -57,7 +98,7 @@ const sum = (a: N[]) => a.reduce<number>((s, x) => s + (Number(x) || 0), 0);
 
 /** Lê número no formato brasileiro ("1.234,5", "30.304", "-4,5%"). */
 export function parseNum(s: string): N {
-  s = String(s).replace(/R\$|%|\s|ª|º/g, '');
+  s = String(s).replace(/R\$|%|\s|ª|º/g, '').replace(/[–—]/g, '-');
   if (s === '') return null;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
@@ -67,107 +108,211 @@ export function parseNum(s: string): N {
 
 /* ---------- cálculos ---------- */
 export interface Calc {
-  g: (number | null)[][]; val: N[]; dev: N[]; totOrc: number; totProj: number; desv: number; desvPct: number; acc: number; ytd: number; iMax: number; iMaxAbs: number;
+  val: N[]; dev: N[]; totOrc: number; totProj: number; desv: number; desvPct: number; acc: number; ytd: number; orcYtd: number; realYtd: number; iMax: number; iMaxAbs: number;
+  cargaDesv: N; fatDesv: N; saldoRs: N;
 }
-export function calc(S: ReportState): Calc {
-  const { merc, rec } = S, r = S.cfg.ref;
-  const g = merc.map(c => c.v.map((v, j) => (j && v && c.v[j - 1] ? v / (c.v[j - 1] as number) - 1 : null)));
+export function calc(S: PrevSnap): Calc {
+  const { rec } = S, r = S.cfg.ref;
   const val = rec.orc.map((_, i) => (i < r ? rec.real[i] : rec.proj[i]));
   const dev = rec.orc.map((o, i) => (i < r && val[i] != null && o != null ? (val[i] as number) - o : null));
   const totOrc = sum(rec.orc), totProj = sum(val), desv = totProj - totOrc, desvPct = totOrc ? desv / totOrc : 0;
-  const ytd = sum(dev.slice(0, r));
+  const ytd = sum(dev.slice(0, r)), orcYtd = sum(rec.orc.slice(0, r)), realYtd = sum(rec.real.slice(0, r));
   let iMax = -1, iMaxAbs = -1;
   dev.forEach((d, i) => {
     if (d != null && d > 0 && (iMax < 0 || d > (dev[iMax] as number))) iMax = i;
     if (d != null && (iMaxAbs < 0 || Math.abs(d) > Math.abs(dev[iMaxAbs] as number))) iMaxAbs = i;
   });
-  return { g, val, dev, totOrc, totProj, desv, desvPct, acc: 1 - Math.abs(desvPct), ytd, iMax, iMaxAbs };
+  const rel = (a: N, b: N) => (a != null && b ? a / b - 1 : null);
+  const saldoRs = S.gd.saldo != null && S.gd.tarifa != null ? (S.gd.saldo * 1000 * S.gd.tarifa) / 1e6 : null;
+  return { val, dev, totOrc, totProj, desv, desvPct, acc: 1 - Math.abs(desvPct), ytd, orcYtd, realYtd, iMax, iMaxAbs, cargaDesv: rel(S.carga.real, S.carga.proj), fatDesv: rel(S.fat.real, S.fat.proj), saldoRs };
 }
 
-export type SecId = 'parametros' | 'mercado' | 'receita' | 'clima' | 'industria' | 'anomalia' | 'textos';
-/** Quantos valores faltam em cada seção (-1 em anomalia = sem mapas). */
+/* ---------- datas da semana ---------- */
+/** Segunda-feira da semana (aaaa-mm-dd) de uma data. */
+export function segundaDe(d = new Date()) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return isoHoje(x);
+}
+export function somaDias(iso: string, n: number) {
+  const [y, m, d] = iso.split('-').map(Number), x = new Date(y, m - 1, d + n);
+  return isoHoje(x);
+}
+/** Quinta-feira (prazo de emissão) da semana que começa na segunda informada. */
+export const quintaDe = (segunda: string) => somaDias(segunda, 3);
+
+/* ---------- textos automáticos ---------- */
+export function semaforoTxt(S: PrevSnap) {
+  const C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105;
+  return {
+    mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}${S.merc.anoVar != null ? ` (${sg(S.merc.anoVar)}${nf(Math.abs(S.merc.anoVar), 1)}%)` : ''}`,
+    receita: C.totOrc ? `desvio ${pcs(C.desvPct)} (${mm(C.desv)})` : '–',
+    contratacao: S.riscos.contr == null ? '–' : `${nf(S.riscos.contr, 1)}% (limite ${nf(lim, 0)}%)`,
+  };
+}
+
+/** Premissas automáticas (cenário oficial e receita) seguidas das premissas editáveis. */
+export function premissasTodas(S: PrevSnap): Premissa[] {
+  const C = calc(S), Y = S.cfg.ano, u = S.cfg.un;
+  const pv = (v: N) => (v == null ? '' : ` (${sg(v)}${nf(Math.abs(v), 1)}%)`);
+  const auto: Premissa[] = [
+    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}${pv(S.merc.anoVar)}`, fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}${pv(S.merc.proxVar)}`, fonte: S.merc.aprovado, alterada: '' },
+    { id: 'receita', nome: `Receita tarifária ${Y}`, valor: C.totOrc ? `Orçada R$ ${nf(C.totOrc / 1000, 3)} bi; projetada R$ ${nf(C.totProj / 1000, 3)} bi` : '', fonte: `Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}/${yy(Y)}`, alterada: '' },
+  ];
+  return [...auto, ...S.premissas];
+}
+
+/** Uma premissa mudou? Respeita o "sim/não" escolhido; senão compara com o report anterior. */
+export function premissaMudou(S: ReportState, p: Premissa): boolean {
+  if (p.alterada) return p.alterada === 'sim';
+  if (!S.prev) return false;
+  const a = premissasTodas(cleanSnap(S.prev)).find(x => x.id === p.id);
+  return !!a && (a.valor !== p.valor || a.fonte !== p.fonte);
+}
+
+/* ---------- o que mudou ---------- */
+export interface Indicador { id: string; nome: string; txt: string; n: N; un: string }
+export interface Mudanca { id: string; nome: string; antes: string; agora: string; variacao: string }
+
+export function indicadores(S: PrevSnap): Indicador[] {
+  const C = calc(S), Y = S.cfg.ano, u = S.cfg.un, mes = MS[S.cfg.ref - 1].toLowerCase();
+  const out: Indicador[] = [
+    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, txt: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}`, n: S.merc.ano, un: u },
+    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, txt: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, n: S.merc.prox, un: u },
+    { id: 'desvio', nome: `Desvio de receita tarifária ${Y}`, txt: C.totOrc ? mm(C.desv) : '', n: C.totOrc ? Math.round(C.desv) : null, un: 'R$ mi' },
+    { id: 'realizado-ate', nome: 'Receita realizada até', txt: `${mes}/${yy(Y)}`, n: null, un: '' },
+    { id: 'contratacao', nome: `Contratação ${Y}`, txt: S.riscos.contr == null ? '' : `${nf(S.riscos.contr, 1)}%`, n: S.riscos.contr, un: 'p.p.' },
+    { id: 'carga', nome: 'Carga diária (acumulado do mês)', txt: C.cargaDesv == null ? '' : `${pcs(C.cargaDesv)} vs projetado · até ${fmtD(S.cfg.dataBase)}`, n: C.cargaDesv == null ? null : Math.round(C.cargaDesv * 1000) / 10, un: 'p.p.' },
+    { id: 'faturado', nome: `Mercado faturado ${S.fat.mes}`.trim(), txt: C.fatDesv == null ? '' : `${pcs(C.fatDesv)} vs projetado`, n: C.fatDesv == null ? null : Math.round(C.fatDesv * 1000) / 10, un: 'p.p.' },
+    { id: 'clima-prev', nome: 'Previsão climática', txt: [S.clima.prevPeriodo, S.clima.prevTexto].filter(Boolean).join(': '), n: null, un: '' },
+    ...S.eco.filter(e => e.nome).map((e, i) => ({ id: `eco-${i}-${e.nome}`, nome: e.nome, txt: [e.sc && `SC ${e.sc}`, e.br && `BR ${e.br}`].filter(Boolean).join(' · '), n: null, un: '' })),
+    { id: 'gd-mw', nome: 'GD instalada na concessão', txt: S.gd.mw == null ? '' : `${nf(S.gd.mw, 0)} MW`, n: S.gd.mw, un: 'MW' },
+    { id: 'gd-saldo', nome: 'Saldo de créditos de GD', txt: S.gd.saldo == null ? '' : `${nf(S.gd.saldo, 0)} MWh`, n: S.gd.saldo, un: 'MWh' },
+    { id: 'acl', nome: 'Participação do ACL no faturado', txt: S.acl.part == null ? '' : `${nf(S.acl.part, 1)}%`, n: S.acl.part, un: 'p.p.' },
+    { id: 'parcela-b', nome: `Parcela B + perdas ${S.riscos.pbPeriodo}`.trim(), txt: S.riscos.pb == null ? '' : `${mm(S.riscos.pb)} vs orçamento`, n: S.riscos.pb, un: 'R$ mi' },
+    ...S.premissas.filter(p => !['tarifa', 'limite'].includes(p.id) || p.valor).map(p => ({ id: `premissa-${p.id}`, nome: `Premissa: ${p.nome}`, txt: p.valor, n: null, un: '' })),
+  ];
+  return out;
+}
+
+const varTxt = (a: Indicador, b: Indicador) => {
+  if (!a.txt) return 'Novo dado';
+  if (a.n != null && b.n != null) {
+    const d = b.n - a.n, dd = Math.abs(d) < 10 ? nf(Math.abs(d), 1) : nf(Math.abs(d), 0);
+    if (a.un === 'R$ mi') return `${sg(d)}R$ ${dd} mi`;
+    return `${sg(d)}${dd} ${a.un}`.trim();
+  }
+  return 'Alterado';
+};
+
+/** Tabela da seção 1: indicadores cujo valor mudou desde o report anterior. */
+export function mudancas(S: ReportState): Mudanca[] {
+  if (!S.prev) return [];
+  const antes = new Map(indicadores(cleanSnap(S.prev)).map(i => [i.id, i]));
+  return indicadores(S).flatMap(i => {
+    const a = antes.get(i.id) || { ...i, txt: '', n: null };
+    if (a.txt === i.txt || !i.txt) return [];
+    return [{ id: i.id, nome: i.nome, antes: a.txt || 'Não incluído', agora: i.txt, variacao: S.mudou.obs[i.id] || varTxt(a, i) }];
+  });
+}
+
+/** Compara um trecho do report com o mesmo trecho do anterior (true = mudou). */
+export function difere(S: ReportState, pegar: (x: PrevSnap) => unknown): boolean {
+  if (!S.prev) return false;
+  try { return JSON.stringify(pegar(S)) !== JSON.stringify(pegar(cleanSnap(S.prev))); } catch { return false; }
+}
+
+/* ---------- pendências ---------- */
+export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' | 'economia' | 'gd' | 'acl' | 'riscos' | 'marcos' | 'nota';
 export function missing(S: ReportState): Record<SecId, number> {
   const r = S.cfg.ref, C = calc(S);
-  const m: Record<SecId, number> = { parametros: 0, mercado: 0, receita: 0, clima: 0, industria: 0, anomalia: 0, textos: 0 };
-  S.merc.forEach(c => c.v.forEach(v => { if (v == null) m.mercado++; }));
-  S.rec.orc.forEach((o, i) => { if (o == null) m.receita++; if (C.val[i] == null) m.receita++; });
-  for (let i = 0; i < r; i++) if (S.clima.atu[i] == null || S.clima.atuR[i] == null) m.clima++;
-  S.ind.sc.concat(S.ind.br).forEach(v => { if (v == null) m.industria++; });
-  if (!S.anom.imgs.some(i => i.src)) m.anomalia = -1;
+  const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, marcos: 0, nota: 0 };
+  if (S.cfg.numero == null) m.cabecalho++;
+  if (!S.cfg.dataBase) m.cabecalho++;
+  if (!S.mudou.bullets.some(b => b.trim())) m.mudou++;
+  [S.merc.ano, S.merc.prox].forEach(v => { if (v == null) m.premissas++; });
+  S.premissas.forEach(p => { if (!p.valor) m.premissas++; });
+  [S.carga.proj, S.carga.real, S.fat.proj, S.fat.real].forEach(v => { if (v == null) m.realizado++; });
+  S.rec.orc.forEach((o, i) => { if (o == null) m.realizado++; if (C.val[i] == null) m.realizado++; });
+  for (let i = 0; i < r; i++) if (S.clima.atu[i] == null) m.clima++;
+  if (!S.clima.prevTexto) m.clima++;
+  S.eco.forEach(e => { if (!e.sc && !e.br) m.economia++; });
+  [S.gd.mw, S.gd.saldo].forEach(v => { if (v == null) m.gd++; });
+  if (S.acl.part == null) m.acl++;
+  if (S.riscos.contr == null) m.riscos++;
+  if (!S.marcos.length) m.marcos++;
   return m;
 }
 
-/* ---------- textos automáticos ---------- */
-export const PKEYS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'] as const;
-export type PKey = typeof PKEYS[number];
-
-export function paragraphs(S: ReportState): Record<PKey, string> {
-  const { cfg, merc, clima, ind, anom, txt } = S, C = calc(S), Y = +cfg.ano, r = +cfg.ref, u = cfg.un, [c0, c1, c2] = merc;
-  const cresc = (g: number | null) => ((g ?? 0) >= 0 ? 'crescimento' : 'queda');
-  const P = {} as Record<PKey, string>;
-  P.p1 = `No orçamento aprovado, em ${cfg.orcEm}, para o ano de ${Y}, foi projetado um mercado de ${nf(c0.v[1], 0)} ${u}, ${cresc(C.g[0][1])} de ${pcAbs(C.g[0][1] ?? 0)} em relação ao ano anterior. Com os dados realizados até ${c1.ate}, esse montante foi revisado para ${nf(c1.v[1], 0)} ${u}, ${cresc(C.g[1][1])} de ${pcAbs(C.g[1][1] ?? 0)} em relação ao ano anterior. Com os dados realizados até ${c2.ate}, houve nova revisão, para ${nf(c2.v[1], 0)} ${u}, com ${cresc(C.g[2][1])} de ${pcAbs(C.g[2][1] ?? 0)} em relação ao ano anterior:`;
-  const rest = MF.slice(r).map(m => `${m}/${Y}`);
-  const restTxt = rest.length
-    ? ` considerando também ${rest.length > 1 ? 'os meses de ' + rest.slice(0, -1).join(', ') + ' e ' + rest[rest.length - 1] : 'o mês de ' + rest[0]} ${rest.length > 1 ? 'revistos' : 'revisto'} com as novas premissas disponíveis tanto para as variáveis econômicas quanto para as variáveis climáticas¹`
-    : '';
-  P.p2 = `Importante destacar que os ajustes das projeções de mercado consistem na realização do mês atual e nova projeção para os demais meses, ou seja, quando da revisão de ${MF[r - 1]}/${Y}, o efeito é ${MF[r - 1]}/${Y} realizado${restTxt}.`;
-  const nMeses = ['', '', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze'][r];
-  P.p3 = `Em termos de receita tarifária, que é o efeito sobre o fluxo de caixa da companhia, a assertividade da projeção de mercado para ${Y} é de ${pc(C.acc)}, considerando desvio de ${pcs(C.desvPct)}, equivalente a ${mm(C.desv)} no ano de ${Y} (realizado de ${mm(C.ytd)} até ${MF[r - 1]}). Esse desvio é a diferença entre a receita tarifária de R$ ${nf(C.totOrc / 1000, 3)} Bi (cenário orçamento aprovado) e a receita tarifária projetada para o ano, já considerando o realizado até ${MF[r - 1]}, de R$ ${nf(C.totProj / 1000, 3)} Bi. Os gráficos abaixo destacam a previsão de receita tarifária em abertura mensal comparando com o valor efetivamente realizado para ${r === 1 ? 'o primeiro mês' : 'os ' + nMeses + ' primeiros meses'} do ano de ${Y}, bem como evidenciam os desvios para cada um dos meses:`;
-  let p4 = 'A explicação para os desvios de projeção no curto prazo normalmente tem relação com o clima ou a quantidade de dias faturados.';
-  if (C.iMax >= 0) {
-    const i = C.iMax, ci = i ? i - 1 : 11, cy = i ? Y : Y - 1, rk = i ? clima.atuR[ci] : clima.antR[11];
-    p4 += ` O gráfico abaixo explicita que a sensação térmica observada no estado de Santa Catarina foi a ${ord(rk)} maior do histórico no mês de ${MF[ci]}/${cy}, com reflexo direto sobre o mercado faturado do mês de ${MF[i]}/${Y} (desvio positivo de R$ ${nf(C.dev[i], 1)} MM).`;
-  }
-  if (r >= 2) {
-    const a = r - 2, b = r - 1, ra = clima.atuR[a], rb = clima.atuR[b], Nn = +clima.n, h = Nn / 2;
-    if (ra != null && rb != null) {
-      const q = ra > h && rb > h ? 'amena' : ra <= h && rb <= h ? 'elevada' : 'distinta';
-      p4 += ` ${C.iMax >= 0 ? 'Por outro lado, ' : ''}${MF[a]}/${Y} e ${MF[b]}/${Y} apresentaram sensação térmica ${q} para o período, sendo, respectivamente, a ${ord(ra)} e ${ord(rb)} maior do histórico de ${Nn} anos (${clima.ini}-${Y})${q === 'amena' ? `, ou seja, a ${ord(Nn - ra + 1)} e ${ord(Nn - rb + 1)} mais amena` : ''}.`;
-    }
-  }
-  P.p4 = p4;
-  const mesDe = (s: string) => MF.find(m => s.toLowerCase().startsWith(m)) || s;
-  P.p5 = `Para o ano de ${Y + 1} também houve revisão do cenário de ${mesDe(c1.ate)} para ${mesDe(c2.ate)}, incorporando ${anom.premissa}:`;
-  const sc = ind.sc[1] ?? 0, br = ind.br[1] ?? 0;
-  P.p6 = `Além disso, ${ind.ctx}. O dado mais recente da produção industrial catarinense de ${ind.mes.split('/')[0]} é de ${sc > 0 ? '+' : ''}${nf(sc, 1)}% YoY² e é relativamente ${sc < br ? 'pior' : 'melhor'} quando comparado ao cenário nacional (${br > 0 ? '+' : ''}${nf(br, 1)}%):`;
-  const g1 = C.g[1][2] ?? 0, g2 = C.g[2][2] ?? 0, w = (g: number) => (g >= 0 ? 'alta' : 'queda');
-  P.p7 = `Esses efeitos levaram a previsão de crescimento do mercado faturado para o ano de ${Y + 1} ser revisada de ${w(g1)} de ${pcAbs(g1)} para ${w(g1) === w(g2) ? '' : w(g2) + ' de '}${pcAbs(g2)} (${nf(c1.v[2], 0)} ${u} x ${nf(c2.v[2], 0)} ${u}).`;
-  P.p8 = txt.fech
-    .split('{carga}').join(fmtD(txt.carga))
-    .split('{cenario}').join(MF[r - 1])
-    .split('{ano}').join(String(Y))
-    .split('{ano1}').join(String(Y + 1))
-    .split('{proxmes}').join(MF[r % 12]);
-  return P;
-}
-export const paraText = (S: ReportState, k: PKey, P = paragraphs(S)) => (S.edits[k] != null ? S.edits[k] : P[k]);
-
-/* ---------- saneamento (dados vindos do banco) ---------- */
+/* ---------- saneamento (dados vindos do banco ou da planilha) ---------- */
 const num = (v: unknown): N => (v == null || v === '' || !isFinite(Number(v)) ? null : Number(v));
 const numArr = (a: unknown, n: number): N[] => Array.from({ length: n }, (_, i) => num(Array.isArray(a) ? a[i] : null));
-const str = (v: unknown) => (v == null ? '' : String(v));
+const str = (v: unknown, max = 2000) => (v == null ? '' : String(v).slice(0, max));
+const sna = (v: unknown): SNA => (v === 'sim' || v === 'nao' ? v : '');
+const sem = (v: unknown, d: Sem): Sem => (SEMS.includes(v as Sem) ? (v as Sem) : d);
+const arr = <T,>(a: unknown, f: (x: any) => T, max = 40): T[] => (Array.isArray(a) ? a.slice(0, max).map(x => f(x && typeof x === 'object' ? x : {})) : []);
 const IMGRE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
-export function cleanState(st: any): ReportState {
+function limpar(st: any, comImagens: boolean): PrevSnap {
   const b = emptyState();
   st = st && typeof st === 'object' ? st : {};
   const c = st.cfg || {};
-  (Object.keys(b.cfg) as (keyof ReportState['cfg'])[]).forEach(k => { (b.cfg as any)[k] = str(c[k] ?? b.cfg[k]); });
-  b.cfg.ano = num(c.ano) || new Date().getFullYear();
-  b.cfg.ref = Math.min(12, Math.max(1, num(c.ref) || 10));
-  (st.merc || []).slice(0, 3).forEach((m: any, k: number) => { b.merc[k] = { nome: str(m?.nome), ate: str(m?.ate), v: numArr(m?.v, 3) }; });
+  b.cfg = {
+    titulo: str(c.titulo, 200) || b.cfg.titulo, numero: num(c.numero), data: str(c.data, 10) || b.cfg.data, dataBase: str(c.dataBase, 10),
+    ano: num(c.ano) || b.cfg.ano, ref: Math.min(12, Math.max(1, num(c.ref) || b.cfg.ref)), un: str(c.un, 20) || 'GWh',
+  };
+  const s = st.semaforo || {};
+  b.semaforo = { mercado: sem(s.mercado, 'ESTÁVEL'), receita: sem(s.receita, 'OK'), contratacao: sem(s.contratacao, 'OK') };
+  const mu = st.mudou || {};
+  b.mudou = { bullets: arr(mu.bullets, x => str(x), 6), obs: {} };
+  if (!b.mudou.bullets.length) b.mudou.bullets = ['', '', ''];
+  Object.entries(mu.obs || {}).slice(0, 80).forEach(([k, v]) => { b.mudou.obs[str(k, 120)] = str(v, 200); });
+  const me = st.merc || {};
+  b.merc = { ano: num(me.ano), anoVar: num(me.anoVar), prox: num(me.prox), proxVar: num(me.proxVar), aprovado: str(me.aprovado, 200) };
+  if (Array.isArray(st.premissas)) b.premissas = arr(st.premissas, p => ({ id: str(p.id, 60) || 'p', nome: str(p.nome, 120), valor: str(p.valor, 400), fonte: str(p.fonte, 200), alterada: sna(p.alterada) }));
+  if (Array.isArray(st.cenarios)) b.cenarios = arr(st.cenarios, x => ({ nome: str(x.nome, 120), dataBase: str(x.dataBase, 40), gwh: num(x.gwh), vari: num(x.vari) }), 12);
+  b.carga = { proj: num(st.carga?.proj), real: num(st.carga?.real) };
+  const f = st.fat || {};
+  b.fat = { mes: str(f.mes, 40), proj: num(f.proj), real: num(f.real), diasProj: num(f.diasProj), diasReal: num(f.diasReal) };
   const r = st.rec || {};
-  b.rec = { orc: numArr(r.orc, 12), real: numArr(r.real, 12), proj: numArr(r.proj, 12) };
+  b.rec = { orc: numArr(r.orc, 12), real: numArr(r.real, 12), proj: numArr(r.proj, 12), obs: str(r.obs) };
   const cl = st.clima || {};
-  b.clima = { n: num(cl.n) || 27, ini: num(cl.ini) || 2000, hist: numArr(cl.hist, 12), ant: numArr(cl.ant, 12), antR: numArr(cl.antR, 12), atu: numArr(cl.atu, 12), atuR: numArr(cl.atuR, 12) };
-  const i = st.ind || {};
-  b.ind = { mes: str(i.mes), link: str(i.link), ctx: str(i.ctx), sc: numArr(i.sc, 4), br: numArr(i.br, 4) };
-  const a = st.anom || {};
-  b.anom = { titulo: str(a.titulo), premissa: str(a.premissa), fonte: str(a.fonte), imgs: [0, 1, 2].map(k => { const im = (a.imgs || [])[k] || {}; return { l: str(im.l), src: IMGRE.test(str(im.src)) ? str(im.src) : '' }; }) };
-  const t = st.txt || {};
-  b.txt = { carga: str(t.carga), fech: str(t.fech) };
-  b.edits = {};
-  Object.entries(st.edits || {}).forEach(([k, v]) => { if (/^p[1-8]$/.test(k)) b.edits[k] = str(v); });
-  return b;
+  b.clima = {
+    n: num(cl.n) || 27, ini: num(cl.ini) || 2000, hist: numArr(cl.hist, 12), ant: numArr(cl.ant, 12), antR: numArr(cl.antR, 12), atu: numArr(cl.atu, 12), atuR: numArr(cl.atuR, 12),
+    meses: arr(cl.meses, x => ({ mes: str(x.mes, 40), sensacao: str(x.sensacao, 200), ranking: str(x.ranking, 40), efeito: str(x.efeito, 300) }), 12),
+    prevPeriodo: str(cl.prevPeriodo, 80), prevTexto: str(cl.prevTexto, 400), prevEfeito: num(cl.prevEfeito), prevFonte: str(cl.prevFonte, 200),
+    imgs: [0, 1, 2].map(k => { const im = (cl.imgs || [])[k] || {}; return { l: str(im.l, 80), src: comImagens && IMGRE.test(str(im.src, 600000)) ? str(im.src, 600000) : '' }; }),
+  };
+  if (Array.isArray(st.eco)) b.eco = arr(st.eco, e => ({ nome: str(e.nome, 120), sc: str(e.sc, 40), br: str(e.br, 40), divulgacao: str(e.divulgacao, 40), efeito: str(e.efeito, 120), mexe: sna(e.mexe) }), 20);
+  const g = st.gd || {};
+  b.gd = { mw: num(g.mw), mwMes: num(g.mwMes), comp: num(g.comp), compProj: num(g.compProj), saldo: num(g.saldo), tarifa: num(g.tarifa), efeito: num(g.efeito), reg: str(g.reg) };
+  const a = st.acl || {};
+  b.acl = { part: num(a.part), partAnt: num(a.partAnt), ucs: num(a.ucs), gwh: num(a.gwh), obs: str(a.obs, 400) };
+  const rs = st.riscos || {};
+  b.riscos = { contr: num(rs.contr), limite: num(rs.limite) ?? 105, pb: num(rs.pb), pbPeriodo: str(rs.pbPeriodo, 60), alertas: arr(rs.alertas, x => ({ texto: str(x.texto, 600), revisao: !!x.revisao }), 12) };
+  b.marcos = arr(st.marcos, x => ({ data: str(x.data, 20), evento: str(x.evento, 200), relevancia: str(x.relevancia, 120) }), 20);
+  b.nota = st.nota == null ? NOTA_PADRAO : str(st.nota, 4000);
+  b.assin = { nome: str(st.assin?.nome, 120), cargo: str(st.assin?.cargo, 120) };
+  const { prev: _p, ...semPrev } = b;
+  return semPrev;
+}
+/** Report anterior guardado dentro do atual (sem imagens e sem o anterior dele). */
+export const cleanSnap = (st: unknown): PrevSnap => limpar(st, false);
+export function cleanState(st: any): ReportState {
+  return { ...limpar(st, true), prev: st && typeof st === 'object' && st.prev ? cleanSnap(st.prev) : null };
+}
+/** Novo report a partir de outro: copia os dados e guarda o anterior para comparação. */
+export function proximoDe(base: ReportState, o: { data: string; numero?: N }): ReportState {
+  const st = cleanState(JSON.parse(JSON.stringify(base)));
+  const { prev: _p, ...snap } = cleanState(JSON.parse(JSON.stringify(base)));
+  snap.clima.imgs = snap.clima.imgs.map(im => ({ ...im, src: '' }));
+  st.prev = snap;
+  st.cfg.data = o.data;
+  st.cfg.numero = o.numero ?? (base.cfg.numero != null ? base.cfg.numero + 1 : null);
+  st.mudou = { bullets: ['', '', ''], obs: {} };
+  st.premissas = st.premissas.map(p => ({ ...p, alterada: '' }));
+  st.eco = st.eco.map(e => ({ ...e, mexe: '' }));
+  return st;
 }
 export const emptyNums = nul;

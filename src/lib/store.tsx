@@ -12,8 +12,8 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { ReportState, emptyState, cleanState, calc } from './model';
-import { MODELO_PADRAO } from '@/modelos';
+import { ReportState, emptyState, cleanState, calc, fmtD, proximoDe, quintaDe, segundaDe } from './model';
+import { MODELO_PADRAO, MODELOS } from '@/modelos';
 
 const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -21,11 +21,11 @@ const s = (v: unknown) => (v == null ? '' : String(v));
 export interface Autor { uid: string; name: string }
 const autor = (a: any): Autor => ({ uid: s(a?.uid), name: s(a?.name) });
 
-export interface Kpi { acc: number | null; desv: number | null; desvPct: number | null; ytd: number | null; merc: number | null; mercG: number | null; next: number | null; nextG: number | null }
-const cleanKpi = (k: any): Kpi => ({ acc: n(k?.acc), desv: n(k?.desv), desvPct: n(k?.desvPct), ytd: n(k?.ytd), merc: n(k?.merc), mercG: n(k?.mercG), next: n(k?.next), nextG: n(k?.nextG) });
+export interface Kpi { acc: number | null; desv: number | null; desvPct: number | null; ytd: number | null; merc: number | null; mercG: number | null; next: number | null; nextG: number | null; contr: number | null }
+const cleanKpi = (k: any): Kpi => ({ acc: n(k?.acc), desv: n(k?.desv), desvPct: n(k?.desvPct), ytd: n(k?.ytd), merc: n(k?.merc), mercG: n(k?.mercG), next: n(k?.next), nextG: n(k?.nextG), contr: n(k?.contr) });
 export function kpiDe(st: ReportState): Kpi {
-  const K = calc(st), c2 = st.merc[2];
-  return { acc: K.acc, desv: K.desv, desvPct: K.desvPct, ytd: K.ytd, merc: c2.v[1], mercG: K.g[2][1], next: c2.v[2], nextG: K.g[2][2] };
+  const K = calc(st), tem = K.totOrc !== 0;
+  return { acc: tem ? K.acc : null, desv: tem ? K.desv : null, desvPct: tem ? K.desvPct : null, ytd: tem ? K.ytd : null, merc: st.merc.ano, mercG: st.merc.anoVar, next: st.merc.prox, nextG: st.merc.proxVar, contr: st.riscos.contr };
 }
 
 export type Origem = 'relatorio' | 'envio-antigo' | 'rascunho-antigo';
@@ -38,17 +38,37 @@ export const STATUS_REL: Record<StatusRel, { l: string; fg: string; bg: string }
 const cleanStatus = (v: unknown): StatusRel => (v === 'enviado' ? 'enviado' : v === 'aprovacao' ? 'aprovacao' : 'rascunho');
 export interface Relatorio {
   id: string; origem: Origem; titulo: string; modelo: string; status: StatusRel;
+  /** Report semanal: número, segunda-feira da semana e se foi aberto automaticamente. */
+  numero: number | null; semana: string; automatico: boolean;
   dataReport: string; ano: number; ref: number; kpi: Kpi;
   createdAt: string; createdBy: Autor; updatedAt: string; updatedBy: Autor;
   versaoAtual: number; enviadoAt: string; enviadoBy: Autor; nota: string;
   state?: unknown; // só nos formatos antigos
 }
-export interface Versao { n: number; at: string; by: Autor; nota: string; state: unknown }
+/** O que a pessoa fez ao gerar a versão. */
+export type Acao = 'criacao' | 'edicao' | 'aprovacao' | 'devolucao' | 'envio' | 'restauracao';
+export const ACAO_L: Record<Acao, string> = {
+  criacao: 'Criou o relatório', edicao: 'Salvou alterações', aprovacao: 'Enviou para aprovação',
+  devolucao: 'Devolveu para rascunho', envio: 'Aprovou e enviou', restauracao: 'Restaurou uma versão',
+};
+export interface Versao { n: number; at: string; by: Autor; nota: string; acao: Acao; state: unknown }
+/** Versões gravadas antes do campo "acao": deduz pela nota padrão. */
+function acaoDe(d: any): Acao {
+  if (typeof d?.acao === 'string' && d.acao in ACAO_L) return d.acao as Acao;
+  const t = s(d?.nota);
+  if (n(d?.n) === 1) return 'criacao';
+  if (t === 'Aprovado e enviado' || t === 'Versão enviada') return 'envio';
+  if (t === 'Enviado para aprovação') return 'aprovacao';
+  if (t === 'Devolvido para ajustes') return 'devolucao';
+  if (t.startsWith('Restaurada a partir')) return 'restauracao';
+  return 'edicao';
+}
 
 function cleanRel(id: string, d: any): Relatorio {
   d = d || {};
   return {
-    id, origem: 'relatorio', titulo: s(d.titulo).slice(0, 120) || 'Sem título', modelo: s(d.modelo) || MODELO_PADRAO, status: cleanStatus(d.status),
+    id, origem: 'relatorio', titulo: s(d.titulo).slice(0, 120) || 'Sem título', modelo: s(d.modelo) || 'mercado', status: cleanStatus(d.status),
+    numero: n(d.numero), semana: s(d.semana).slice(0, 10), automatico: d.automatico === true,
     dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
     createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy),
     versaoAtual: n(d.versaoAtual) || 1, enviadoAt: s(d.enviadoAt), enviadoBy: autor(d.enviadoBy), nota: s(d.nota).slice(0, 600),
@@ -58,22 +78,14 @@ function cleanRel(id: string, d: any): Relatorio {
 function legadoEnvio(id: string, d: any): Relatorio {
   d = d || {}; const b = autor(d.by);
   return {
-    id, origem: 'envio-antigo', titulo: `Report ${s(d.dataReport).slice(0, 10).split('-').reverse().join('/')}`, modelo: MODELO_PADRAO, status: 'enviado',
+    id, origem: 'envio-antigo', titulo: `Report ${s(d.dataReport).slice(0, 10).split('-').reverse().join('/')}`, modelo: 'mercado', status: 'enviado', numero: null, semana: '', automatico: false,
     dataReport: s(d.dataReport).slice(0, 10), ano: n(d.ano) || 0, ref: n(d.ref) || 1, kpi: cleanKpi(d.kpi),
     createdAt: s(d.savedAt), createdBy: b, updatedAt: s(d.savedAt), updatedBy: b, versaoAtual: n(d.version) || 1,
     enviadoAt: s(d.savedAt), enviadoBy: b, nota: s(d.note).slice(0, 600), state: d.state,
   };
 }
-/** Rascunhos do formato anterior: aparecem em elaboração e viram relatório ao abrir. */
-function legadoRascunho(id: string, d: any): Relatorio | null {
-  if (!d || d.status === 'enviado') return null;
-  const st = cleanState(d.state);
-  return {
-    id, origem: 'rascunho-antigo', titulo: s(d.titulo) || 'Rascunho', modelo: MODELO_PADRAO, status: 'rascunho', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref,
-    kpi: kpiDe(st), createdAt: s(d.createdAt), createdBy: autor(d.createdBy), updatedAt: s(d.updatedAt), updatedBy: autor(d.updatedBy),
-    versaoAtual: 0, enviadoAt: '', enviadoBy: { uid: '', name: '' }, nota: '', state: d.state,
-  };
-}
+/** Rascunhos do formato anterior: só servem para o modelo antigo, que saiu do app. */
+function legadoRascunho(_id: string, _d: unknown): Relatorio | null { return null; }
 
 export type Status = 'pendente' | 'ativo' | 'bloqueado';
 /** Perfis de acesso, do menor para o maior. "membro" (formato anterior) vale como editor. */
@@ -105,14 +117,19 @@ export function permissoes(p: Perfil | null): Permissoes {
   const meu = (r: Relatorio) => r.createdBy.uid === uid;
   return {
     nivel: nv, criar: nv >= 2, aprovar: nv >= 3,
-    editar: r => !!r && aberto(r) && (nv >= 3 || (nv === 2 && meu(r))),
+    // Editor: os próprios e os reports abertos automaticamente na segunda-feira.
+    editar: r => !!r && aberto(r) && (nv >= 3 || (nv === 2 && (meu(r) || r.automatico))),
     excluir: r => !!r && r.origem !== 'rascunho-antigo' && (nv === 4 || r.origem === 'relatorio' && (aberto(r) && (nv === 3 || (nv === 2 && meu(r))))),
   };
 }
 
 type Access = 'loading' | 'signedOut' | 'unverified' | 'checking' | 'pending' | 'blocked' | 'ok' | 'error';
 export type Resultado = { ok: true; n?: number } | { ok: false; conflito: { n: number; nome: string; em: string } };
-export interface NovoRelatorio { titulo: string; data: string; ref: number; modelo?: string; base: string /* id do relatório, 'excel', 'branco' ou 'area-antiga' */; estado?: ReportState; arquivo?: string }
+export interface NovoRelatorio {
+  titulo: string; data: string; ref: number; modelo?: string; base: string /* id do relatório, 'excel' ou 'branco' */; estado?: ReportState; arquivo?: string;
+  /** Abertura automática da semana: id fixo, semana e número. */
+  auto?: { id: string; semana: string };
+}
 
 interface Ctx {
   user: User | null; access: Access; perfil: Perfil | null; isMaster: boolean; pode: Permissoes; recheck: () => Promise<void>;
@@ -217,7 +234,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { u1(); u2(); u3(); u4(); };
   }, [access, user, nv, editorOuMais]);
   useEffect(() => { antigosRef.current = antigos; }, [antigos]);
-  const relatorios = useMemo(() => [...rels, ...rascAntigos, ...antigos], [rels, rascAntigos, antigos]);
+  // Só entram os relatórios de modelos ativos; os do modelo antigo ficam guardados no banco.
+  const relatorios = useMemo(() => [...rels, ...rascAntigos, ...antigos].filter(r => MODELOS.some(m => m.id === r.modelo)), [rels, rascAntigos, antigos]);
   const meta = useMemo(() => (rid ? relatorios.find(r => r.id === rid) || null : null), [rid, relatorios]);
 
   /* ---------- edição em andamento (drafts/{uid}) ---------- */
@@ -295,8 +313,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, conflito: { n: mt.versaoAtual, nome: mt.updatedBy.name, em: mt.updatedAt } };
     const nv = mt.versaoAtual + 1, agora = new Date().toISOString(), eu = quem();
     const b = writeBatch(db);
-    b.set(doc(db, 'relatorios', r, 'versoes', String(nv)), { n: nv, state: st, at: agora, by: eu, nota });
-    b.update(ref, { versaoAtual: nv, updatedAt: agora, updatedBy: eu, kpi: kpiDe(st), dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, ...extra });
+    const acao: Acao = extra.status === 'enviado' ? 'envio' : extra.status === 'aprovacao' ? 'aprovacao' : extra.status === 'rascunho' ? 'devolucao' : nota.startsWith('Restaurada a partir') ? 'restauracao' : 'edicao';
+    b.set(doc(db, 'relatorios', r, 'versoes', String(nv)), { n: nv, state: st, at: agora, by: eu, nota, acao });
+    b.update(ref, { versaoAtual: nv, updatedAt: agora, updatedBy: eu, kpi: kpiDe(st), dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, numero: st.cfg.numero, ...extra });
     await b.commit();
     return { ok: true, n: nv };
   }, [user, quem]);
@@ -338,32 +357,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [gravarVersao, gravarDraft]);
 
   const criar = useCallback(async (o: NovoRelatorio) => {
+    // Base: outro relatório (vira o "anterior" para marcar o que mudou), planilha ou em branco.
+    const base = relatorios.find(x => x.id === o.base);
+    const ultimo = [...relatorios].filter(r => r.origem === 'relatorio').sort((a, b) => (b.dataReport + b.createdAt).localeCompare(a.dataReport + a.createdAt))[0];
     let st: ReportState;
-    if (o.base === 'excel' && o.estado) st = cleanState(o.estado);
-    else if (o.base === 'branco') st = emptyState();
-    else if (o.base === 'area-antiga' && user) {
-      const d = await getDoc(doc(db, 'drafts', user.uid));
-      st = d.exists() ? cleanState(d.data().state) : emptyState();
-    } else {
-      const r = relatorios.find(x => x.id === o.base);
-      st = r ? await estadoDe(r) : emptyState();
-    }
-    st = JSON.parse(JSON.stringify(st));
-    st.cfg.data = o.data; st.cfg.ref = o.ref; st.edits = {};
-    const id = 'r' + Date.now().toString(36), agora = new Date().toISOString(), eu = quem();
+    if (o.base === 'excel' && o.estado) {
+      const ant = ultimo ? await estadoDe(ultimo) : null;
+      st = ant ? { ...proximoDe(ant, { data: o.data }), ...(() => { const { prev: _p, ...x } = cleanState(o.estado); return x; })() } : cleanState(o.estado);
+      if (ant) st.cfg.numero = cleanState(o.estado).cfg.numero ?? (ant.cfg.numero != null ? ant.cfg.numero + 1 : null);
+    } else if (base) st = proximoDe(await estadoDe(base), { data: o.data });
+    else st = emptyState();
+    st.cfg.data = o.data; st.cfg.ref = o.ref;
+    const id = o.auto?.id || 'r' + Date.now().toString(36), agora = new Date().toISOString(), eu = quem();
     const b = writeBatch(db);
     b.set(doc(db, 'relatorios', id), {
       titulo: o.titulo, modelo: o.modelo || MODELO_PADRAO, status: 'rascunho', dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, kpi: kpiDe(st),
+      numero: st.cfg.numero, semana: o.auto?.semana || segundaDe(new Date(o.data + 'T12:00:00')), automatico: !!o.auto,
       createdAt: agora, createdBy: eu, updatedAt: agora, updatedBy: eu, versaoAtual: 1, enviadoAt: '', enviadoBy: { uid: '', name: '' }, nota: '',
       baseDe: o.base,
     });
-    const base = relatorios.find(x => x.id === o.base);
-    b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, nota: base ? `Criado a partir de “${base.titulo}”` : o.base === 'excel' ? `Importado da planilha “${(o.arquivo || 'Excel').slice(0, 80)}”` : o.base === 'area-antiga' ? 'Criado com os dados da área de trabalho anterior' : 'Criado em branco' });
+    const nota = o.auto ? `Aberto automaticamente${base ? ` com os dados de “${base.titulo}”` : ''}` : base ? `Criado a partir de “${base.titulo}”` : o.base === 'excel' ? `Importado da planilha “${(o.arquivo || 'Excel').slice(0, 80)}”` : 'Criado em branco';
+    b.set(doc(db, 'relatorios', id, 'versoes', '1'), { n: 1, state: st, at: agora, by: eu, acao: 'criacao', nota });
     await b.commit();
-    // Rascunho antigo convertido: sai da lista antiga.
-    if (base?.origem === 'rascunho-antigo') { try { await deleteDoc(doc(db, 'rascunhos', base.id)); } catch {} }
     return id;
-  }, [relatorios, estadoDe, quem, user]);
+  }, [relatorios, estadoDe, quem]);
+
+  /* ---------- abertura automática do report da semana ---------- */
+  const autoTentado = useRef('');
+  useEffect(() => {
+    if (!listaPronta || !user || nv < 2) return;
+    const seg = segundaDe(), id = `semanal-${seg}`;
+    if (autoTentado.current === id) return;
+    if (relatorios.some(r => r.id === id || (r.modelo === MODELO_PADRAO && r.semana === seg))) return;
+    autoTentado.current = id;
+    const ant = relatorios.filter(r => r.modelo === MODELO_PADRAO && r.origem === 'relatorio').sort((a, b) => (b.semana + b.dataReport).localeCompare(a.semana + a.dataReport))[0];
+    const quinta = quintaDe(seg);
+    // O id fixo impede dois reports na mesma semana: se outra pessoa abriu antes, o banco recusa este.
+    criar({ titulo: `Report semanal ${fmtD(quinta)}`, data: quinta, ref: ant?.ref || Math.max(1, new Date().getMonth()), base: ant ? ant.id : 'branco', auto: { id, semana: seg } }).catch(() => {});
+  }, [listaPronta, user, nv, relatorios, criar]);
 
   const excluir = useCallback(async (r: string) => {
     const leg = antigosRef.current.some(x => x.id === r);
@@ -372,7 +403,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const carregarVersoes = useCallback(async (r: string) => {
     const q = await getDocs(query(collection(db, 'relatorios', r, 'versoes'), orderBy('n', 'desc'), limit(200)));
-    return q.docs.map(d => ({ n: n(d.data().n) || 0, at: s(d.data().at), by: autor(d.data().by), nota: s(d.data().nota), state: d.data().state }));
+    return q.docs.map(d => ({ n: n(d.data().n) || 0, at: s(d.data().at), by: autor(d.data().by), nota: s(d.data().nota), acao: acaoDe(d.data()), state: d.data().state }));
   }, []);
 
   const pode = useMemo(() => permissoes(perfil), [perfil]);
