@@ -129,21 +129,25 @@ export function chEvo(pts: { label: string; v: number }[], W: number, H: number,
 
 /* ---------- painel da Diretoria ---------- */
 /** Meio-círculo de 90% a 110% com o valor e a marca do limite (contratação). */
-export function chGauge(v: number | null, limite = 105) {
-  const W = 280, H = 168, cx = 140, cy = 140, R = 112, w = 22, lo = 90, hi = 110;
+export function chGauge(v: number | null, inf = 100, sup = 105) {
+  const W = 280, H = 172, cx = 140, cy = 144, R = 108, w = 22, lo = 90, hi = 110;
   const ang = (x: number) => Math.PI * (1 - (Math.min(hi, Math.max(lo, x)) - lo) / (hi - lo));
   const pt = (a: number, r: number) => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
-  const arc = (a0: number, a1: number, cor: string) => {
-    const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R);
-    return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="${cor}" stroke-width="${w}"/>`;
+  const arc = (a0: number, a1: number, cor: string, r = R, sw = w) => {
+    const [x0, y0] = pt(a0, r), [x1, y1] = pt(a1, r);
+    return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="${cor}" stroke-width="${sw}"/>`;
   };
-  let o = arc(Math.PI, 0, '#e8ecf1');
-  if (v != null) o += arc(Math.PI, ang(v), v > limite ? '#d65a5a' : v > limite - 1.5 ? '#e5a23a' : '#169c89');
-  const [lx0, ly0] = pt(ang(limite), R - w / 2 - 4), [lx1, ly1] = pt(ang(limite), R + w / 2 + 4);
-  o += `<line x1="${lx0}" y1="${ly0}" x2="${lx1}" y2="${ly1}" stroke="#24303d" stroke-width="2.5"/>`;
-  const [tx, ty] = pt(ang(limite), R + w / 2 + 16);
-  o += T(tx, ty, `limite ${nf(limite, 0)}%`, 'text-anchor="middle" font-size="11" fill="#5d6b78"');
-  o += T(cx, cy - 22, v == null ? '–' : nf(v, 1) + '%', 'text-anchor="middle" font-size="30" font-weight="700" fill="#17324d"');
+  const VERM = '#d65a5a', VERDE = '#169c89';
+  // fundo com as três faixas: abaixo do inferior e acima do superior em vermelho claro, faixa regulatória em verde claro
+  let o = arc(Math.PI, ang(inf), '#f6dcdc') + arc(ang(inf), ang(sup), '#d3efe9') + arc(ang(sup), 0, '#f6dcdc');
+  if (v != null) o += arc(Math.PI, ang(v), v < inf || v > sup ? VERM : VERDE, R, w - 8);
+  for (const [lim, anchor] of [[inf, 'middle'], [sup, 'start']] as const) {
+    const a = ang(lim), [x0, y0] = pt(a, R - w / 2 - 4), [x1, y1] = pt(a, R + w / 2 + 4), [tx, ty] = pt(a, R + w / 2 + 14);
+    o += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#24303d" stroke-width="2.5"/>`;
+    o += T(tx + (anchor === 'start' ? -4 : 0), ty, nf(lim, 0) + '%', `text-anchor="${anchor}" font-size="11" fill="#5d6b78"`);
+  }
+  o += T(cx, cy - 24, v == null ? '–' : nf(v, 1) + '%', `text-anchor="middle" font-size="30" font-weight="700" fill="${v == null ? '#17324d' : v < inf || v > sup ? VERM : '#17324d'}"`);
+  o += T(cx, cy - 4, v == null ? '' : v < inf ? 'abaixo do limite inferior' : v > sup ? 'acima do limite superior' : 'dentro da faixa regulatória', `text-anchor="middle" font-size="11" fill="${v != null && (v < inf || v > sup) ? VERM : '#5d6b78'}"`);
   o += T(cx - R, cy + 20, nf(lo, 0) + '%', 'text-anchor="middle" font-size="11" fill="#8a96a3"') + T(cx + R, cy + 20, nf(hi, 0) + '%', 'text-anchor="middle" font-size="11" fill="#8a96a3"');
   return svg(W, H, o);
 }

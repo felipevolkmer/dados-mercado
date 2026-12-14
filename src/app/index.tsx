@@ -122,7 +122,7 @@ const Num = ({ l, v, sub, vt, big }: { l: string; v: string; sub?: React.ReactNo
 const Var = ({ v, d = 1, suf = '%' }: { v: number | null; d?: number; suf?: string }) => (v == null ? null : <Text style={[{ fontFamily: font, fontWeight: '700', fontSize: 12 }, tone(v)]}>{v > 0 ? '▲ ' : v < 0 ? '▼ ' : ''}{sg(v)}{nf(Math.abs(v), d)}{suf}</Text>);
 
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
-  const K = calc(S), Y = S.cfg.ano, t = semaforoTxt(S), mud = mudancas(S), lim = S.riscos.limite ?? 105;
+  const K = calc(S), Y = S.cfg.ano, t = semaforoTxt(S), mud = mudancas(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
   const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
   const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
@@ -156,8 +156,8 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           ))}
           {mud.length > 6 ? <Text style={[st.muted, { fontSize: 12 }]}>+ {mud.length - 6} no relatório completo</Text> : null}
         </Bloco>
-        <Bloco titulo="Contratação" w={1} dica={`Energia contratada sobre a carga de ${Y}. Acima do limite regulatório de ${nf(lim, 0)}%, a sobrecontratação pode não ser repassada à tarifa.`}>
-          <Chart xml={chGauge(S.riscos.contr, lim)} />
+        <Bloco titulo="Contratação" w={1} dica={`Energia contratada sobre a carga de ${Y}. O Decreto 5.163/2004 exige contratação entre ${nf(inf, 0)}% e ${nf(lim, 0)}%: abaixo, há exposição ao mercado de curto prazo e penalidade; acima, a sobrecontratação pode não ser repassada à tarifa.`}>
+          <Chart xml={chGauge(S.riscos.contr, inf, lim)} />
           {S.riscos.pb != null ? <Text style={[st.p, { fontSize: 13.5, textAlign: 'center' }]}>Parcela B + perdas: <Text style={[{ fontWeight: '700' }, tone(S.riscos.pb)]}>{mm(S.riscos.pb)}</Text> vs orçamento{S.riscos.pbPeriodo ? ` (${S.riscos.pbPeriodo})` : ''}</Text> : null}
         </Bloco>
       </Grade>
