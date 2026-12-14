@@ -30,6 +30,23 @@ function Input(p: React.ComponentProps<typeof TextInput> & { label: string }) {
   );
 }
 
+/** Lista dos requisitos da senha, marcando os já atendidos. */
+export function RegrasSenha({ senha }: { senha: string }) {
+  return (
+    <View style={{ gap: 4, marginTop: -6 }} accessibilityLabel="Requisitos da senha">
+      {REGRAS_SENHA.map(r => {
+        const ok = r.ok(senha);
+        return (
+          <View key={r.l} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ width: 16, textAlign: 'center', fontSize: 13, fontWeight: '700', color: ok ? c.pos : '#98a3ad' }}>{ok ? '✓' : '•'}</Text>
+            <Text style={{ fontFamily: font, fontSize: 13, color: ok ? c.pos : c.mute }}>{r.l}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Login() {
   const [mode, setMode] = useState<Mode>('entrar');
   const [name, setName] = useState('');
@@ -92,17 +109,7 @@ export function Login() {
         <Input label="Senha" value={pass} onChangeText={setPass} secureTextEntry autoComplete={mode === 'criar' ? 'new-password' : 'current-password'} textContentType={mode === 'criar' ? 'newPassword' : 'password'} onSubmitEditing={mode === 'entrar' ? submit : undefined} />
       ) : null}
       {mode === 'criar' ? (
-        <View style={{ gap: 4, marginTop: -6 }} accessibilityLabel="Requisitos da senha">
-          {REGRAS_SENHA.map(r => {
-            const ok = r.ok(pass);
-            return (
-              <View key={r.l} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={{ width: 16, textAlign: 'center', fontSize: 13, fontWeight: '700', color: ok ? c.pos : '#98a3ad' }}>{ok ? '✓' : '•'}</Text>
-                <Text style={{ fontFamily: font, fontSize: 13, color: ok ? c.pos : c.mute }}>{r.l}</Text>
-              </View>
-            );
-          })}
-        </View>
+        <RegrasSenha senha={pass} />
       ) : null}
       {mode === 'criar' ? <Input label="Confirme a senha" value={pass2} onChangeText={setPass2} secureTextEntry autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} /> : null}
 
@@ -156,7 +163,7 @@ export function Waiting({ kind }: { kind: 'pending' | 'blocked' | 'error' | 'loa
   const { user } = useApp();
   if (kind === 'loading') return <View style={{ flex: 1, backgroundColor: c.navy, alignItems: 'center', justifyContent: 'center' }}><Spinner /></View>;
   const t = {
-    pending: ['Cadastro recebido', `Sua conta (${user?.email}) aguarda a liberação de um administrador. Esta tela se atualiza sozinha quando o acesso for aprovado.`],
+    pending: ['Cadastro recebido', `Sua conta (${user?.email}) aguarda a aprovação de um aprovador ou master. Até lá, nenhum relatório fica visível. Esta tela se atualiza sozinha quando o acesso for aprovado.`],
     blocked: ['Acesso bloqueado', 'Esta conta foi bloqueada por um administrador. Se achar que é um engano, fale com o responsável pelo app.'],
     error: ['Não foi possível conectar', 'Verifique sua conexão e tente de novo.'],
   }[kind];
