@@ -5,6 +5,7 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MS, ReportState, SEM_COR, calc, fmtD, mm, mudancas, nf, pc, pcs, semaforoTxt, sg } from '@/lib/model';
+import { compararV0, nomeV0 } from '@/lib/v0';
 import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
@@ -101,7 +102,7 @@ const Num = ({ l, v, sub, vt, big }: { l: string; v: string; sub?: React.ReactNo
 const Var = ({ v, d = 1, suf = '%' }: { v: number | null; d?: number; suf?: string }) => (v == null ? null : <Text style={[{ fontFamily: font, fontWeight: '700', fontSize: 12 }, tone(v)]}>{v > 0 ? '▲ ' : v < 0 ? '▼ ' : ''}{sg(v)}{nf(Math.abs(v), d)}{suf}</Text>);
 
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
-  const K = calc(S), Y = S.cfg.ano, t = semaforoTxt(S), mud = mudancas(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+  const K = calc(S), Y = S.cfg.ano, t = semaforoTxt(S), mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
   const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
   const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
@@ -140,6 +141,24 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           {S.riscos.pb != null ? <Text style={[st.p, { fontSize: 13.5, textAlign: 'center' }]}>Parcela B + perdas: <Text style={[{ fontWeight: '700' }, tone(S.riscos.pb)]}>{mm(S.riscos.pb)}</Text> vs orçamento{S.riscos.pbPeriodo ? ` (${S.riscos.pbPeriodo})` : ''}</Text> : null}
         </Bloco>
       </Grade>
+
+      {S.v0 ? (
+        <Grade>
+          <Bloco titulo={`Em relação ao ${nomeV0(S.v0.ano)}`} w={3} extra={<Text style={[st.muted, { fontSize: 12 }]}>premissas do orçamento · v{S.v0.versao}</Text>}
+            dica={`Desvio de cada número do report em relação às premissas do ${nomeV0(S.v0.ano)}, calculado automaticamente.`}>
+            {!dv0.length ? <Text style={st.muted}>Nenhum item preenchido nos dois lados para comparar.</Text> : (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
+                {dv0.map(l => (
+                  <View key={l.id} style={{ flexBasis: 360, flexGrow: 1, flexDirection: 'row', gap: 8, alignItems: 'baseline', paddingVertical: 6, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+                    <Text numberOfLines={2} style={{ flex: 1, fontFamily: font, fontSize: 13, color: c.ink }}>{l.nome}<Text style={{ color: c.mute }}>{'  '}{l.v0} → {l.atual}</Text></Text>
+                    <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '700', color: l.tom === 'bom' ? c.pos : l.tom === 'ruim' ? c.neg : '#b7791f' }}>{l.delta}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Bloco>
+        </Grade>
+      ) : null}
 
       <Grade>
         <Bloco titulo="Receita tarifária" w={2} dica={`Desvio de cada mês entre o realizado e o orçamento aprovado (R$ mi). O desvio do ano soma o realizado até ${MS[S.cfg.ref - 1].toLowerCase()} e a projeção dos meses seguintes.`}>

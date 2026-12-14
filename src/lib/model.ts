@@ -60,8 +60,12 @@ export interface ReportState {
   assin: { nome: string; cargo: string };
   /** Cópia do report anterior (sem imagens), usada para marcar o que mudou. */
   prev: PrevSnap | null;
+  /** Premissas V0 aprovadas do ano de referência (cópia congelada), base dos desvios automáticos. */
+  v0: V0Snap | null;
 }
-export type PrevSnap = Omit<ReportState, 'prev'>;
+export type PrevSnap = Omit<ReportState, 'prev' | 'v0'>;
+/** V0-ANO: premissas do orçamento de um ano, no mesmo formato do relatório (só números e premissas são usados). */
+export interface V0Snap { ano: number; versao: number; aprovadoEm: string; aprovadoPor: string; state: PrevSnap }
 
 const nul = (n: number): N[] => Array.from({ length: n }, () => null);
 export const NOTA_PADRAO =
@@ -96,6 +100,7 @@ export function emptyState(): ReportState {
     nota: NOTA_PADRAO,
     assin: { nome: '', cargo: '' },
     prev: null,
+    v0: null,
   };
 }
 
@@ -314,18 +319,23 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   b.marcos = arr(st.marcos, x => ({ data: str(x.data, 20), evento: str(x.evento, 200), relevancia: str(x.relevancia, 120) }), 20);
   b.nota = st.nota == null ? NOTA_PADRAO : str(st.nota, 4000);
   b.assin = { nome: str(st.assin?.nome, 120), cargo: str(st.assin?.cargo, 120) };
-  const { prev: _p, ...semPrev } = b;
+  const { prev: _p, v0: _v, ...semPrev } = b;
   return semPrev;
 }
 /** Report anterior guardado dentro do atual (sem imagens e sem o anterior dele). */
 export const cleanSnap = (st: unknown): PrevSnap => limpar(st, false);
+export function cleanV0Snap(v: any): V0Snap | null {
+  if (!v || typeof v !== 'object' || !v.state || !num(v.ano)) return null;
+  return { ano: num(v.ano) as number, versao: num(v.versao) ?? 0, aprovadoEm: str(v.aprovadoEm, 40), aprovadoPor: str(v.aprovadoPor, 120), state: limpar(v.state, false) };
+}
 export function cleanState(st: any): ReportState {
-  return { ...limpar(st, true), prev: st && typeof st === 'object' && st.prev ? cleanSnap(st.prev) : null };
+  const o = st && typeof st === 'object' ? st : {};
+  return { ...limpar(st, true), prev: o.prev ? cleanSnap(o.prev) : null, v0: cleanV0Snap(o.v0) };
 }
 /** Novo report a partir de outro: copia os dados e guarda o anterior para comparação. */
 export function proximoDe(base: ReportState, o: { data: string; numero?: N; tipo?: TipoRel; serieAno?: number }): ReportState {
   const st = cleanState(JSON.parse(JSON.stringify(base)));
-  const { prev: _p, ...snap } = cleanState(JSON.parse(JSON.stringify(base)));
+  const { prev: _p, v0: _v, ...snap } = cleanState(JSON.parse(JSON.stringify(base)));
   snap.clima.imgs = snap.clima.imgs.map(im => ({ ...im, src: '' }));
   st.prev = snap;
   st.cfg.data = o.data;
@@ -365,7 +375,7 @@ function mescla(base: any, meu: any, deles: any, prefere: 'meu' | 'deles', camin
  */
 export function mesclarEdicao(base: ReportState, meu: ReportState, deles: ReportState, prefere: 'meu' | 'deles' = 'meu') {
   const conflitos = new Set<string>();
-  const out = mescla({ ...base, prev: null }, { ...meu, prev: null }, { ...deles, prev: null }, prefere, '', conflitos) as ReportState;
-  out.prev = deles.prev;
+  const out = mescla({ ...base, prev: null, v0: null }, { ...meu, prev: null, v0: null }, { ...deles, prev: null, v0: null }, prefere, '', conflitos) as ReportState;
+  out.prev = deles.prev; out.v0 = deles.v0;
   return { estado: cleanState(out), conflitos: [...new Set([...conflitos].map(k => SECAO_L[k] || k))], mudou: !igual(cleanState(out), deles) };
 }

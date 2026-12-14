@@ -7,6 +7,7 @@ import {
 } from './model';
 import { chRec, chDev, chClima } from './charts';
 import { LOGO_CELESC } from './logoCelesc';
+import { compararV0, nomeV0 } from './v0';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const br = (s: string) => esc(s).replace(/\n/g, '<br>');
@@ -29,6 +30,7 @@ table.t th{background:#17324d;color:#fff;text-align:left;font-weight:600;padding
 table.t td{padding:5px 7px;border-bottom:1px solid #e6eaef;vertical-align:top}
 table.t tr{break-inside:avoid;page-break-inside:avoid}
 table.t td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.v0{table-layout:fixed;width:100%}table.v0 td{word-wrap:break-word}
 tr.mud td{background:#fff6e0}
 tr.mud td:first-child{box-shadow:inset 3px 0 0 #f2a516}
 .tag{display:inline-block;font-size:10px;font-weight:700;border-radius:99px;padding:1px 7px;white-space:nowrap}
@@ -80,6 +82,11 @@ export function reportHtml(S: ReportState) {
     ? ''
     : `${mud.length ? `<table class="t"><tr><th>Indicador</th><th>Report anterior${P ? ` (${esc(fmtD(P.cfg.data))})` : ''}</th><th>Report atual (${esc(fmtD(S.cfg.data))})</th><th>Variação</th></tr>${mud.map(m => `<tr><td>${esc(m.nome)}</td><td>${esc(m.antes)}</td><td><b>${esc(m.agora)}</b></td><td>${esc(m.variacao)}</td></tr>`).join('')}</table>` : '<p>Nenhum indicador mudou em relação ao report anterior.</p>'}`;
   const sec1b = bullets.length ? `<ul>${bullets.map(b => `<li>${br(b)}</li>`).join('')}</ul>` : '';
+  // Desvios automáticos em relação ao V0 do ano (premissas do orçamento)
+  const dv0 = compararV0(S);
+  const sec1c = !S.v0 ? '' : `<h3>Em relação ao ${esc(nomeV0(S.v0.ano))} (premissas do orçamento, v${S.v0.versao})</h3>${dv0.length
+    ? `<table class="t v0"><colgroup><col style="width:15%"><col style="width:29%"><col style="width:20%"><col style="width:20%"><col style="width:16%"></colgroup><tr><th>Seção</th><th>Indicador</th><th style="text-align:right">${esc(nomeV0(S.v0.ano))}</th><th style="text-align:right">Atual</th><th style="text-align:right">Desvio</th></tr>${dv0.map(l => { const txt = l.delta === 'alterada'; const cl = txt ? '' : ' class="n"'; return `<tr><td>${esc(l.secao)}</td><td>${esc(l.nome)}</td><td${cl}>${esc(l.v0)}</td><td${cl}><b>${esc(l.atual)}</b></td><td class="n"><span class="${l.tom === 'bom' ? 'pos' : l.tom === 'ruim' ? 'neg' : ''}">${esc(l.delta)}</span></td></tr>`; }).join('')}</table>`
+    : '<p class="leg">Nenhum item preenchido nos dois lados para comparar.</p>'}`;
 
   // 2. Premissas
   const prem = premissasTodas(S);
@@ -97,7 +104,7 @@ ${S.cenarios.some(c => c.gwh != null) ? `<h3>Histórico de cenários – mercado
 <tr${trc(mFat)}><td>Mercado faturado ${esc(S.fat.mes)} (${esc(u)})</td><td class="n">${n0(S.fat.proj)}</td><td class="n">${n0(S.fat.real)}</td><td class="n">${dev(C.fatDesv)}</td><td>${mudouTag(mFat)}</td></tr>
 <tr${trc(mFat)}><td>Dias faturados – ${esc(S.fat.mes || 'último mês')}</td><td class="n">${n0(S.fat.diasProj, 1)}</td><td class="n">${n0(S.fat.diasReal, 1)}</td><td class="n">${S.fat.diasProj != null && S.fat.diasReal != null ? sg(S.fat.diasReal - S.fat.diasProj) + nf(Math.abs(S.fat.diasReal - S.fat.diasProj), 1) : '–'}</td><td></td></tr>
 <tr${trc(mRec)}><td>Receita tarifária ${per} (R$ mi)</td><td class="n">${C.orcYtd ? nf(C.orcYtd, 1) : '–'}</td><td class="n">${C.realYtd ? nf(C.realYtd, 1) : '–'}</td><td class="n">${C.orcYtd ? `<span class="${C.ytd >= 0 ? 'pos' : 'neg'}">${mm(C.ytd, 1)}</span>` : '–'}</td><td>${mudouTag(mRec)}</td></tr></table>
-<figure><h4>Receita tarifária | orçamento x realizado</h4><p class="cap">${per} • valores em bilhões</p><div class="lg"><span><i style="background:#24476b"></i>Orçamento</span><span><i style="background:#e58a35"></i>Realizado</span></div>${chRec(S)}</figure>
+<figure><h4>Receita tarifária | orçamento x realizado</h4><p class="cap">${per} • valores em bilhões</p><div class="lg"><span><i style="background:#24476b"></i>Orçamento${S.v0 ? ` (${esc(nomeV0(S.v0.ano))})` : ''}</span><span><i style="background:#e58a35"></i>Realizado</span></div>${chRec(S)}</figure>
 <figure><h4>Receita tarifária | desvio do orçamento</h4><p class="cap">Realizado menos orçamento • ${per} • R$ mi</p>${chDev(S)}</figure>
 ${S.rec.obs.trim() ? `<p>${br(S.rec.obs)}</p>` : ''}`;
   const m3 = mCarga || mFat || mRec || difere(S, x => x.rec.obs);
@@ -154,7 +161,7 @@ ${rs.alertas.filter(x => x.texto.trim()).map((x, i) => `<li${difere(S, y => y.ri
 <p class="sub"><b>${esc(nome)}</b> · Dados atualizados até ${esc(fmtD(S.cfg.dataBase))}</p>
 <div class="sem">${sem}</div>
 <p class="leg">Classificação: OK / ESTÁVEL / ATENÇÃO / CRÍTICO.${tem ? ' Linhas em amarelo mudaram desde o report anterior.' : ''}</p>
-<h2>1. O que mudou nesta semana</h2>${sec1}${sec1b}
+<h2>1. O que mudou nesta semana</h2>${sec1}${sec1b}${sec1c}
 ${h2('2. Premissas vigentes', premM.some(Boolean) || difere(S, x => x.cenarios))}${sec2}
 ${h2('3. Realizado x projetado', m3)}${sec3}
 <h2>4. Vetores do mercado</h2>
