@@ -13,7 +13,7 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 | **Relatório › Relatório** | O report final (o mesmo HTML do PDF) com semáforo, resumo e pendências ao lado. Botões conforme o perfil e o status: **Baixar PDF**, **Salvar versão**, **Enviar para aprovação**, **Devolver**, **Aprovar e enviar** e **Excluir**. |
 | **Relatório › Dados** | Uma etapa por seção do report (cabeçalho, o que mudou, premissas, realizado x projetado, clima, economia, GD, mercado livre, riscos, marcos e nota), cada uma marcada quando mudou desde o report anterior. Baixar e importar a planilha Excel de layout fixo. |
 | **Relatório › Versões** | Todas as versões salvas (v1, v2…), com autor, data, nota e indicadores. Ver, baixar PDF ou restaurar qualquer uma (restaurar cria uma versão nova). |
-| **Usuários** | Só para o master. Aprova ou recusa cadastros, bloqueia e reativa contas, define o perfil de cada pessoa e convida por e-mail. |
+| **Usuários** | Master e aprovador. O aprovador vê só os cadastros pendentes e aprova (como visualizador) ou recusa. O master também bloqueia e reativa contas, define o perfil de cada pessoa e convida por e-mail. |
 
 ### Fluxo e perfis
 
@@ -74,11 +74,11 @@ firebase.json      Firestore + Hosting
 | `drafts/{uid}` | Área de trabalho de cada pessoa: alterações ainda não salvas como versão (salva sozinha). |
 | `rascunhos/{id}`, `reports/{id}` | Coleções da versão anterior do app. Continuam visíveis na lista e podem ser convertidas em relatório. |
 
-Login por **Google** ou **e-mail e senha** (com confirmação do e-mail). Quem se cadastra fica pendente, como visualizador, até o master aprovar na página Usuários. As regras em `firestore.rules` garantem isso no servidor: só contas com e-mail verificado e status `ativo` leem dados, cada perfil só grava o que pode, e só o master altera outros usuários.
+Login por **Google** ou **e-mail e senha** (com confirmação do e-mail). Quem se cadastra fica pendente, como visualizador, sem ver nenhum relatório, até um aprovador ou master aprovar na página Usuários. As regras em `firestore.rules` garantem isso no servidor: só contas com e-mail verificado e status `ativo` leem dados, cada perfil só grava o que pode, só o master altera perfis de outros usuários e o aprovador só tira cadastros de pendente.
 
 ## Projeto Firebase já criado
 
-O app aponta para o projeto **dados-mercado-781d5** (login Google e e-mail/senha ativos, Firestore em São Paulo, regras publicadas). Para liberar alguém, use a página **Usuários** do app (master). Para rodar: `npm install` e `npm run web`.
+O app aponta para o projeto **dados-mercado-781d5** (login Google e e-mail/senha ativos, Firestore em São Paulo, regras publicadas). Para liberar alguém, use a página **Usuários** do app (aprovador ou master). Para rodar: `npm install` e `npm run web`.
 
 Os passos abaixo servem para montar um projeto Firebase novo do zero.
 

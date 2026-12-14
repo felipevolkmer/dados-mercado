@@ -156,7 +156,7 @@ export function Waiting({ kind }: { kind: 'pending' | 'blocked' | 'error' | 'loa
   const { user } = useApp();
   if (kind === 'loading') return <View style={{ flex: 1, backgroundColor: c.navy, alignItems: 'center', justifyContent: 'center' }}><Spinner /></View>;
   const t = {
-    pending: ['Cadastro recebido', `Sua conta (${user?.email}) aguarda a liberação de um administrador. Esta tela se atualiza sozinha quando o acesso for aprovado.`],
+    pending: ['Cadastro recebido', `Sua conta (${user?.email}) aguarda a aprovação de um aprovador ou master. Até lá, nenhum relatório fica visível. Esta tela se atualiza sozinha quando o acesso for aprovado.`],
     blocked: ['Acesso bloqueado', 'Esta conta foi bloqueada por um administrador. Se achar que é um engano, fale com o responsável pelo app.'],
     error: ['Não foi possível conectar', 'Verifique sua conexão e tente de novo.'],
   }[kind];

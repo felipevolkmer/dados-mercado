@@ -109,16 +109,16 @@ export const ROLES: Role[] = ['visualizador', 'editor', 'aprovador', 'master'];
 export const ROLE_INFO: Record<Role, { l: string; d: string }> = {
   visualizador: { l: 'Visualizador', d: 'Vê apenas os relatórios já enviados.' },
   editor: { l: 'Editor', d: 'Cria relatórios e edita os próprios em rascunho ou em aprovação.' },
-  aprovador: { l: 'Aprovador', d: 'Edita qualquer relatório em rascunho ou em aprovação e aprova para envio.' },
+  aprovador: { l: 'Aprovador', d: 'Edita qualquer relatório em rascunho ou em aprovação, aprova para envio e aprova novos cadastros.' },
   master: { l: 'Master', d: 'Tudo o que o aprovador faz, gerencia usuários e exclui relatórios enviados.' },
 };
 export const cleanRole = (v: unknown): Role => (v === 'master' || v === 'aprovador' || v === 'visualizador' ? v : v === 'editor' || v === 'membro' ? 'editor' : 'visualizador');
 export const nivel = (r: Role | undefined) => (r ? ROLES.indexOf(r) + 1 : 0);
-export interface Perfil { uid: string; email: string; name: string; provider: string; status: Status; role: Role; createdAt: string }
+export interface Perfil { uid: string; email: string; name: string; provider: string; status: Status; role: Role; createdAt: string; aprovadoPor: string; aprovadoEm: string }
 export const cleanPerfil = (uid: string, d: any): Perfil => ({
   uid, email: s(d?.email), name: s(d?.name), provider: s(d?.provider), createdAt: s(d?.createdAt),
   status: (['pendente', 'ativo', 'bloqueado'].includes(d?.status) ? d.status : 'pendente') as Status,
-  role: cleanRole(d?.role),
+  role: cleanRole(d?.role), aprovadoPor: s(d?.aprovadoPor), aprovadoEm: s(d?.aprovadoEm),
 });
 
 /** O que cada perfil pode fazer (as mesmas regras valem no servidor, em firestore.rules). */

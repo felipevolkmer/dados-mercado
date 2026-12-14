@@ -1,9 +1,9 @@
 // Gestão de usuários: aprovar cadastros, bloquear, definir o perfil (visualizador, editor, aprovador, master) e convidar.
-// Visível e permitido apenas para o usuário master (também garantido em firestore.rules).
+// Master: tudo. Aprovador: só aprova ou recusa cadastros pendentes (também garantido em firestore.rules).
 import { Redirect } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Perfil, ROLES, ROLE_INFO, Role, Status, cleanPerfil, cleanRole, useApp } from '@/lib/store';
 import { fmtD } from '@/lib/model';
@@ -41,7 +41,9 @@ function Perfis({ value, onChange, disabled }: { value: Role; onChange: (r: Role
 }
 
 export default function Usuarios() {
-  const { isMaster, user } = useApp();
+  const { isMaster, user, perfil } = useApp();
+  // Aprovador (não master) só vê e decide os cadastros pendentes.
+  const soAprova = !isMaster && perfil?.role === 'aprovador' && perfil.status === 'ativo';
   const { width } = useWindowDimensions();
   const narrow = width < 720;
   const [users, setUsers] = useState<Perfil[] | null>(null);
@@ -54,25 +56,28 @@ export default function Usuarios() {
   const [novoRole, setNovoRole] = useState<Role>('editor');
 
   useEffect(() => {
+    if (soAprova) return onSnapshot(query(collection(db, 'users'), where('status', '==', 'pendente')), s => setUsers(s.docs.map(d => cleanPerfil(d.id, d.data()))), () => setErr('Não foi possível carregar os cadastros pendentes.'));
     if (!isMaster) return;
     const u1 = onSnapshot(collection(db, 'users'), s => setUsers(s.docs.map(d => cleanPerfil(d.id, d.data()))), () => setErr('Não foi possível carregar os usuários.'));
     const u2 = onSnapshot(collection(db, 'invites'), s => setConvites(s.docs.map(d => ({ email: d.id, role: cleanRole(d.data().role), createdAt: String(d.data().createdAt || ''), by: String(d.data().by || '') }))), () => {});
     return () => { u1(); u2(); };
-  }, [isMaster]);
+  }, [isMaster, soAprova]);
 
   const list = useMemo(() => [...(users || [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [users]);
   const cnt = (s: Status) => list.filter(u => u.status === s).length;
   const masters = list.filter(u => u.role === 'master' && u.status === 'ativo').length;
-  const f: Filtro = filtro ?? (cnt('pendente') ? 'pendente' : 'todos');
+  const f: Filtro = soAprova ? 'pendente' : filtro ?? (cnt('pendente') ? 'pendente' : 'todos');
   const ql = q.trim().toLowerCase();
   const shown = list.filter(u => (f === 'todos' || u.status === f) && (!ql || `${u.name} ${u.email}`.toLowerCase().includes(ql)));
 
-  // Só o master acessa; os demais perfis (inclusive visualizador) voltam para o painel.
-  if (!isMaster) return <Redirect href="/" />;
+  // Master e aprovador acessam; os demais perfis (visualizador e editor) voltam para o painel.
+  if (!isMaster && !soAprova) return <Redirect href="/" />;
   if (!users) return <Center><Spinner /></Center>;
 
   const act = async (fn: () => Promise<void>) => { setErr(''); try { await fn(); } catch { setErr('A alteração não foi salva. Verifique sua conexão e permissões.'); } };
-  const setStatus = (u: Perfil, status: Status) => act(() => updateDoc(doc(db, 'users', u.uid), { status }));
+  const setStatus = (u: Perfil, status: Status) => act(() => updateDoc(doc(db, 'users', u.uid), u.status === 'pendente'
+    ? { status, aprovadoPor: perfil?.name || user?.email || '', aprovadoEm: new Date().toISOString() }
+    : { status }));
   const setRole = (u: Perfil, role: Role) => act(() => updateDoc(doc(db, 'users', u.uid), { role }));
   const arm = (key: string, fn: () => void) => { if (armed === key) { setArmed(''); fn(); } else { setArmed(key); setTimeout(() => setArmed(a => (a === key ? '' : a)), 4000); } };
 
@@ -96,10 +101,12 @@ export default function Usuarios() {
       <View style={{ width: '100%', maxWidth: 1040, gap: 16 }}>
         <View style={{ gap: 4 }}>
           <Text style={[st.h2, { fontSize: 28 }]}>Usuários</Text>
-          <Text style={st.muted}>Aprove cadastros, bloqueie acessos e defina o perfil de cada pessoa. Contas convidadas entram liberadas no primeiro login.</Text>
+          <Text style={st.muted}>{soAprova
+            ? 'Cadastros novos aguardando aprovação. Só depois de aprovada a pessoa consegue ver os relatórios (como visualizador). Perfis, bloqueios e convites ficam com o master.'
+            : 'Novos cadastros só veem os relatórios depois de aprovados por um aprovador ou master. Aqui você também bloqueia acessos, define o perfil de cada pessoa e convida por e-mail (contas convidadas entram liberadas no primeiro login).'}</Text>
         </View>
 
-        <Card style={{ overflow: 'hidden' }}>
+        {!soAprova ? <Card style={{ overflow: 'hidden' }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             <Stat l="Usuários" v={list.length} />
             <Stat l="Ativos" v={cnt('ativo')} />
@@ -107,11 +114,11 @@ export default function Usuarios() {
             <Stat l="Bloqueados" v={cnt('bloqueado')} />
             <Stat l="Masters" v={masters} last />
           </View>
-        </Card>
+        </Card> : null}
 
         {err ? <Text style={[st.muted, { backgroundColor: '#f8e6e5', color: c.neg, padding: 10, borderRadius: 8 }]}>{err}</Text> : null}
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        {!soAprova ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           {(['pendente', 'ativo', 'bloqueado', 'todos'] as Filtro[]).map(k => (
             <Pressable key={k} onPress={() => setFiltro(k)} style={[{ paddingHorizontal: 12, minHeight: 38, justifyContent: 'center', borderRadius: 99, borderWidth: 1, borderColor: c.line, backgroundColor: c.surf }, f === k && { backgroundColor: c.navy, borderColor: c.navy }]}>
               <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13.5, color: f === k ? '#fff' : c.ink }}>
@@ -120,7 +127,7 @@ export default function Usuarios() {
             </Pressable>
           ))}
           <TextInput value={q} onChangeText={setQ} placeholder="Buscar por nome ou e-mail" placeholderTextColor="#98a3ad" style={[st.inp, { flexGrow: 1, minWidth: 200, maxWidth: narrow ? undefined : 300, marginLeft: narrow ? 0 : 'auto' } as any]} />
-        </View>
+        </View> : null}
 
         <Card>
           {shown.length ? shown.map((u, i) => {
@@ -138,13 +145,13 @@ export default function Usuarios() {
                       <Tag fg={STATUS[u.status].fg} bg={STATUS[u.status].bg}>{STATUS[u.status].l}</Tag>
                       <Tag fg={u.role === 'master' ? '#fff' : c.navy} bg={u.role === 'master' ? c.navy : '#e8eef4'}>{ROLE_INFO[u.role].l}</Tag>
                     </View>
-                    <Text style={[st.muted, { fontSize: 13 }]}>{u.email} · {u.provider === 'senha' ? 'e-mail e senha' : 'Google'} · desde {fmtD(u.createdAt)}</Text>
+                    <Text style={[st.muted, { fontSize: 13 }]}>{u.email} · {u.provider === 'senha' ? 'e-mail e senha' : 'Google'} · cadastro em {fmtD(u.createdAt)}{u.aprovadoPor && u.status !== 'pendente' ? ` · ${u.status === 'bloqueado' ? 'decidido' : 'aprovado'} por ${u.aprovadoPor}${u.aprovadoEm ? ` em ${fmtD(u.aprovadoEm)}` : ''}` : ''}</Text>
                   </View>
                 </View>
                 {me ? <Text style={[st.muted, { fontSize: 12.5 }]}>Você não pode alterar o próprio acesso.</Text> : (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: narrow ? 'flex-start' : 'flex-end' }}>
                     {u.status === 'pendente' ? <>
-                      <Btn small kind="pri" label="Aprovar" onPress={() => setStatus(u, 'ativo')} />
+                      <Btn small kind="pri" label="Aprovar como visualizador" onPress={() => setStatus(u, 'ativo')} />
                       <Btn small kind={armed === 'rec' + u.uid ? 'danger' : 'sec'} label={armed === 'rec' + u.uid ? 'Confirmar recusa' : 'Recusar'} onPress={() => arm('rec' + u.uid, () => setStatus(u, 'bloqueado'))} />
                     </> : null}
                     {u.status === 'ativo' ? <>
@@ -160,7 +167,7 @@ export default function Usuarios() {
           }) : <Text style={[st.muted, { padding: 24, textAlign: 'center' }]}>{f === 'pendente' ? 'Nenhum cadastro aguardando aprovação.' : 'Nenhum usuário encontrado.'}</Text>}
         </Card>
 
-        <Card style={{ padding: 18, gap: 12 }}>
+        {!soAprova ? <Card style={{ padding: 18, gap: 12 }}>
           <View style={{ gap: 3 }}>
             <Text style={{ fontFamily: font, fontSize: 17, fontWeight: '600', color: c.ink }}>Convidar por e-mail</Text>
             <Text style={st.muted}>A pessoa entra liberada no primeiro login, com Google ou com e-mail e senha (depois de confirmar o e-mail). Se já tiver cadastro, o acesso é liberado na hora.</Text>
@@ -187,15 +194,15 @@ export default function Usuarios() {
               })}
             </View>
           ) : null}
-        </Card>
+        </Card> : null}
 
         <Card style={{ padding: 18, gap: 8 }}>
           <Text style={{ fontFamily: font, fontSize: 17, fontWeight: '600', color: c.ink }}>Perfis de acesso</Text>
           {ROLES.map(r => <Text key={r} style={[st.p, { fontSize: 14 }]}><Text style={{ fontWeight: '700' }}>{ROLE_INFO[r].l}:</Text> {ROLE_INFO[r].d}</Text>)}
-          <Text style={[st.muted, { fontSize: 12.5 }]}>Novos cadastros entram como visualizador, pendentes de aprovação.</Text>
+          <Text style={[st.muted, { fontSize: 12.5 }]}>Novos cadastros entram como visualizador, pendentes de aprovação: até um aprovador ou master aprovar, não veem nenhum relatório.</Text>
         </Card>
 
-        <Text style={[st.muted, { fontSize: 12.5 }]}>Contas não são apagadas pelo app: bloquear tira o acesso aos dados na hora. Para excluir uma conta de vez, use o console do Firebase (Authentication → Usuários).</Text>
+        {!soAprova ? <Text style={[st.muted, { fontSize: 12.5 }]}>Contas não são apagadas pelo app: bloquear tira o acesso aos dados na hora. Para excluir uma conta de vez, use o console do Firebase (Authentication → Usuários).</Text> : null}
       </View>
     </ScrollView>
   );

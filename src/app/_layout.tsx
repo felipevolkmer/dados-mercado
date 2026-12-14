@@ -47,11 +47,12 @@ function Shell() {
   const path = usePathname();
   const { width } = useWindowDimensions();
   const { user, isMaster, perfil } = useApp();
-  const pend = usePendingCount(isMaster);
+  const aprovaUsuarios = isMaster || perfil?.role === 'aprovador' && perfil.status === 'ativo';
+  const pend = usePendingCount(aprovaUsuarios);
   const lateral = width >= 1000;
   const narrow = width < 640;
   const [menu, setMenu] = useState(false);
-  const tabs = TABS.filter(t => t.href !== '/usuarios' || isMaster);
+  const tabs = TABS.filter(t => t.href !== '/usuarios' || aprovaUsuarios);
   // a página de um relatório (/relatorio/...) fica sob a aba Relatórios
   const ativo = (href: string) => (href === '/' ? path === '/' || path === '' : href === '/relatorios' ? path.startsWith('/relatorio') : path.startsWith(href));
   const nome = user?.displayName || user?.email || '';
@@ -135,7 +136,7 @@ function Shell() {
   );
 }
 
-/** Quantos cadastros aguardam aprovação (só para o master). */
+/** Quantos cadastros aguardam aprovação (aprovador e master). */
 function usePendingCount(isMaster: boolean) {
   const [n, setN] = useState(0);
   useEffect(() => {

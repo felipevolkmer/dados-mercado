@@ -1,18 +1,21 @@
 rules_version = '2';
 
 // Acesso aos dados: conta com e-mail verificado (Google ou e-mail confirmado)
-// e perfil em /users/{uid} com status "ativo". O master aprova, bloqueia,
-// define perfis e convida pela página Usuários do app.
+// e perfil em /users/{uid} com status "ativo". Cadastro novo entra "pendente" e não lê nada
+// até ser aprovado por um aprovador ou master. O master também bloqueia, define perfis e convida
+// pela página Usuários do app; o aprovador só aprova ou recusa cadastros pendentes.
 //
 // Perfis (nível):
 //   1 visualizador  só lê relatórios enviados
 //   2 editor        cria relatórios; edita os próprios e os abertos automaticamente
 //                   (report da semana), em rascunho ou em aprovação
 //                   ("membro", do formato anterior, vale como editor)
-//   3 aprovador     edita qualquer relatório em rascunho ou em aprovação; aprova para envio
+//   3 aprovador     edita qualquer relatório em rascunho ou em aprovação; aprova para envio;
+//                   aprova ou recusa cadastros pendentes
 //   4 master        tudo do aprovador + usuários + exclui relatórios enviados
 //
-// users/{uid}:     { email, name, provider, createdAt, status: pendente|ativo|bloqueado, role }
+// users/{uid}:     { email, name, provider, createdAt, status: pendente|ativo|bloqueado, role,
+//                    aprovadoPor?, aprovadoEm? }
 // invites/{email}: { role, createdAt, by }  -> quem tem convite entra ativo no 1º login
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -34,7 +37,8 @@ service cloud.firestore {
     function roles() { return ['visualizador', 'editor', 'aprovador', 'master']; }
 
     match /users/{uid} {
-      allow read: if (signedIn() && request.auth.uid == uid) || master();
+      allow read: if (signedIn() && request.auth.uid == uid) || master()
+        || (nivel() == 3 && resource.data.status == 'pendente');
 
       // Primeiro login: o próprio usuário cria o perfil, pendente como visualizador,
       // ou já ativo com o perfil do convite.
@@ -50,13 +54,20 @@ service cloud.firestore {
                   || (get(invitePath()).data.role == 'membro' && request.resource.data.role == 'editor')))
         );
 
-      // O próprio usuário só muda o nome; o master muda status e perfil dos outros.
+      // O próprio usuário só muda o nome; o master muda status e perfil dos outros;
+      // o aprovador só tira um cadastro de "pendente" (aprova como visualizador ou recusa).
       allow update: if (signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']))
         || (master() && request.auth.uid != uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role', 'aprovadoPor', 'aprovadoEm'])
           && request.resource.data.status in ['pendente', 'ativo', 'bloqueado']
-          && request.resource.data.role in roles());
+          && request.resource.data.role in roles())
+        || (nivel() == 3 && request.auth.uid != uid
+          && resource.data.status == 'pendente'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'aprovadoPor', 'aprovadoEm'])
+          && request.resource.data.status in ['ativo', 'bloqueado']
+          && request.resource.data.role == 'visualizador'
+          && request.resource.data.aprovadoPor is string && request.resource.data.aprovadoPor.size() <= 120);
       allow delete: if false;
     }
 
