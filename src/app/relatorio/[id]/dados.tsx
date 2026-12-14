@@ -6,17 +6,20 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, ReportState, nomeReport, SEMS, SEM_COR, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
+  MS, N, PrevSnap, ReportState, nomeReport, SEMS, SEM_COR, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
   faixaContr,
 } from '@/lib/model';
 import { chClima, chDev } from '@/lib/charts';
 import { gerarPlanilha, lerPlanilha } from '@/lib/planilha';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
 import { Btn, Card, Chart, DateField, Field, NumCell, Sheet, c, font, st, tone } from '@/components/ui';
+import { COL, NumField, Opcoes, Out, Remover, Row, TextCell, Th } from '@/components/campos';
+import { aplicarV0, compararV0, nomeV0, v0Desatualizado } from '@/lib/v0';
+import { v0AprovadoDe } from '@/lib/v0store';
 
 const SECS: { id: SecId; t: string; d: string }[] = [
   { id: 'cabecalho', t: 'Cabeçalho', d: 'Número, datas e semáforo dos três indicadores.' },
-  { id: 'mudou', t: 'O que mudou', d: 'A tabela é montada sozinha comparando com o report anterior. Escreva 2 ou 3 bullets de leitura.' },
+  { id: 'mudou', t: 'O que mudou', d: 'As tabelas são montadas sozinhas, comparando com o report anterior e com o V0 do ano. Escreva 2 ou 3 bullets de leitura.' },
   { id: 'premissas', t: 'Premissas vigentes', d: 'Painel fixo. Premissa alterada fica destacada e vai para a seção 1.' },
   { id: 'realizado', t: 'Realizado x projetado', d: 'Carga diária acumulada, último mês faturado e receita tarifária mês a mês.' },
   { id: 'clima', t: '4.1 Clima', d: 'Sensação térmica, ranking, previsão para os próximos meses e efeito estimado.' },
@@ -29,8 +32,6 @@ const SECS: { id: SecId; t: string; d: string }[] = [
 ];
 
 type SetFn = (p: string, v: unknown) => void;
-/** Campo dentro de coluna: sem a largura-base de 220 px (que viraria altura). */
-const COL = { flexBasis: 'auto' as const, flexGrow: 0 };
 
 export default function Dados() {
   const { S, update, replace } = useApp();
@@ -137,7 +138,8 @@ export default function Dados() {
           <Btn label="Cancelar" onPress={() => setImp(null)} />
           <Btn label="Importar" kind="pri" onPress={() => {
             const novo = imp!.estado;
-            replace({ ...novo, cfg: { ...novo.cfg, tipo: S.cfg.tipo, numero: S.cfg.numero, serieAno: S.cfg.serieAno }, clima: { ...novo.clima, imgs: S.clima.imgs }, prev: S.prev });
+            // V0 continua o mesmo (e a receita orçada segue vindo dele, se houver)
+            replace(aplicarV0({ ...novo, cfg: { ...novo.cfg, tipo: S.cfg.tipo, numero: S.cfg.numero, serieAno: S.cfg.serieAno }, clima: { ...novo.clima, imgs: S.clima.imgs }, prev: S.prev }, S.v0));
             setImp(null); setMsg('');
           }} />
         </View>
@@ -148,7 +150,7 @@ export default function Dados() {
 
 /** Quais seções mudaram em relação ao report anterior. */
 function mudouSec(S: ReportState): Record<SecId, boolean> {
-  const d = (f: (x: Omit<ReportState, 'prev'>) => unknown) => difere(S, f);
+  const d = (f: (x: PrevSnap) => unknown) => difere(S, f);
   return {
     cabecalho: d(x => [x.semaforo, x.cfg.dataBase]),
     mudou: mudancas(S).length > 0,
@@ -166,48 +168,53 @@ const Selo = ({ mudou }: { mudou: boolean }) => (
   </Text>
 );
 
-/* ---------- peças ---------- */
-const Th = ({ children, w, left }: { children: React.ReactNode; w: number; left?: boolean }) => (
-  <Text style={{ width: w, fontFamily: font, fontSize: 12, fontWeight: '600', color: c.mute, textAlign: left ? 'left' : 'right', paddingHorizontal: 4 }}>{children}</Text>
-);
-const Row = ({ children, on }: { children: React.ReactNode; on?: boolean }) => (
-  <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 3, borderBottomWidth: 1, borderColor: '#eef1f4' }, on && { backgroundColor: '#fff6e0' }]}>{children}</View>
-);
-const Out = ({ v, w = 80, children }: { v?: number | null; w?: number; children: React.ReactNode }) => <Text style={[{ width: w, textAlign: 'right', fontFamily: font, fontSize: 14, fontVariant: ['tabular-nums'], color: c.ink }, tone(v)]}>{children}</Text>;
-function TextCell({ value, onChange, placeholder, w }: { value: string; onChange: (v: string) => void; placeholder?: string; w?: number }) {
-  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor="#98a3ad" style={[st.inp, { minHeight: 36, height: 36, paddingVertical: 0, fontSize: 14 }, w ? { width: w } : { flex: 1 }]} />;
-}
-/** Campo numérico com rótulo. */
-function NumField({ label, value, onChange, d = 1, w = 150 }: { label: string; value: N; onChange: (v: N) => void; d?: number; w?: number }) {
-  return (
-    <View style={{ gap: 5, minWidth: w }}>
-      <Text style={st.lbl}>{label}</Text>
-      <NumCell value={value} d={d} width={w} label={label} onChange={onChange} />
-    </View>
-  );
-}
-function Opcoes<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string; cor?: [string, string] }[]; onChange: (v: T) => void }) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-      {options.map(o => {
-        const on = o.v === value;
-        return (
-          <Pressable key={o.v} onPress={() => onChange(o.v)} accessibilityRole="radio" accessibilityState={{ checked: on }}
-            style={[{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.surf }, on && { backgroundColor: o.cor ? o.cor[1] : c.navy, borderColor: o.cor ? o.cor[0] : c.navy }]}>
-            <Text style={{ fontFamily: font, fontWeight: '600', fontSize: 13, color: on ? (o.cor ? o.cor[0] : '#fff') : c.ink }}>{o.l}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 const SNA_OPC: { v: SNA; l: string }[] = [{ v: '', l: 'Automático' }, { v: 'sim', l: 'Sim' }, { v: 'nao', l: 'Não' }];
-const Remover = ({ onPress }: { onPress: () => void }) => (
-  <Pressable onPress={onPress} hitSlop={6} accessibilityLabel="Remover linha" style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-    <Text style={{ color: c.mute, fontSize: 18 }}>×</Text>
-  </Pressable>
-);
 type UpdFn = (fn: (d: ReportState) => void) => void;
+
+/** Desvios automáticos em relação ao V0 do ano de referência (vai também para o relatório). */
+function DesviosV0({ S }: { S: ReportState }) {
+  const { replace } = useApp();
+  const [msg, setMsg] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const linhas = compararV0(S), Y = S.cfg.ano;
+  const atualizar = async () => {
+    setOcupado(true); setMsg('');
+    const v = await v0AprovadoDe(Y);
+    if (!v) setMsg(`Ainda não há ${nomeV0(Y)} aprovado. Cadastre e aprove em Premissas V0.`);
+    else if (!v0Desatualizado(S, v)) setMsg(`O relatório já usa a versão aprovada do ${nomeV0(Y)} (v${v.versao}).`);
+    else { replace(aplicarV0(S, v)); setMsg(`Atualizado para o ${nomeV0(Y)} v${v.versao}. A coluna “Orçamento” da receita passou a vir dele.`); }
+    setOcupado(false);
+  };
+  return (
+    <Card style={{ padding: 16, gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink, flex: 1, minWidth: 220 }}>
+          {S.v0 ? `Em relação ao ${nomeV0(S.v0.ano)} (v${S.v0.versao}, aprovado ${fmtD(S.v0.aprovadoEm.slice(0, 10))})` : `Em relação ao ${nomeV0(Y)}`}
+        </Text>
+        <Btn small label={ocupado ? 'Verificando…' : 'Atualizar V0'} disabled={ocupado} onPress={atualizar} />
+      </View>
+      {!S.v0 ? <Text style={st.muted}>Este relatório ainda não está ligado a um V0. Quando o {nomeV0(Y)} for aprovado (aba Premissas V0), os desvios aparecem aqui e no relatório.</Text>
+        : S.v0.ano !== Y ? <Text style={{ fontFamily: font, color: c.neg }}>O ano de referência mudou para {Y}. Use “Atualizar V0”.</Text>
+        : !linhas.length ? <Text style={st.muted}>Nenhum item preenchido nos dois lados para comparar.</Text> : (
+          <ScrollView horizontal>
+            <View>
+              <Row><Th w={140} left>Seção</Th><Th w={250} left>Indicador</Th><Th w={125}>{nomeV0(S.v0.ano)}</Th><Th w={125}>Atual</Th><Th w={140}>Desvio</Th></Row>
+              {linhas.map(l => (
+                <Row key={l.id}>
+                  <Text style={{ width: 140, fontFamily: font, fontSize: 13, color: c.mute }}>{l.secao}</Text>
+                  <Text style={{ width: 250, fontFamily: font, fontSize: 13.5, color: c.ink }}>{l.nome}</Text>
+                  <Text style={{ width: 125, textAlign: 'right', fontFamily: font, fontSize: 13.5, color: c.mute }}>{l.v0}</Text>
+                  <Text style={{ width: 125, textAlign: 'right', fontFamily: font, fontSize: 13.5, fontWeight: '600', color: c.ink }}>{l.atual}</Text>
+                  <Text style={{ width: 140, textAlign: 'right', fontFamily: font, fontSize: 13.5, fontWeight: '600', color: l.tom === 'bom' ? c.pos : l.tom === 'ruim' ? c.neg : c.ink }}>{l.delta}</Text>
+                </Row>
+              ))}
+            </View>
+          </ScrollView>
+        )}
+      {msg ? <Text style={[st.muted, { fontSize: 13 }]}>{msg}</Text> : null}
+    </Card>
+  );
+}
 
 /* ---------- seções ---------- */
 function Cabecalho({ S, set }: { S: ReportState; set: SetFn }) {
@@ -268,6 +275,7 @@ function Mudou({ S, set }: { S: ReportState; set: SetFn }) {
         <Text style={[st.muted, { fontSize: 13 }]}>Dois ou três bullets curtos. Comece pela conclusão (ex.: “Cenário de mercado mantido.”).</Text>
         {S.mudou.bullets.map((b, i) => <Field box={COL} key={i} label={`Bullet ${i + 1}`} value={b} onChange={v => set(`mudou.bullets.${i}`, v)} multiline />)}
       </Card>
+      <DesviosV0 S={S} />
     </>
   );
 }
@@ -339,7 +347,9 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
 function Realizado({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
   const K = calc(S), r = S.cfg.ref, Y = S.cfg.ano;
   const cols = ['orc', 'real', 'proj'].map(k => MS.map((_, i) => `rec.${k}.${i}`));
-  const off = (i: number, col: number) => (col === 1 && i >= r) || (col === 2 && i < r);
+  // Orçamento vem do V0 aprovado do ano (quando ele tem receita): não se digita no relatório.
+  const orcV0 = !!S.v0 && S.v0.ano === Y && S.v0.state.rec.orc.some(x => x != null);
+  const off = (i: number, col: number) => (col === 0 && orcV0) || (col === 1 && i >= r) || (col === 2 && i < r);
   const paste = (r0: number, c0: number) => (rows: string[][]) => update(d => rows.forEach((row, i) => row.forEach((cell, j) => { const p = cols[c0 + j]?.[r0 + i]; if (p && !off(r0 + i, c0 + j)) setPath(d, p, parseNum(cell)); })));
   return (
     <>
@@ -376,7 +386,8 @@ function Realizado({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
         </View>
         <ScrollView horizontal>
           <View>
-            <Row><Th w={80} left>Mês</Th><Th w={100}>Orçamento</Th><Th w={100}>Realizado</Th><Th w={100}>Projeção</Th><Th w={80}>Desvio</Th><Th w={64}>%</Th></Row>
+            {orcV0 ? <Text style={[st.muted, { fontSize: 12.5, marginBottom: 4 }]}>Orçamento do {nomeV0(Y)} (v{S.v0!.versao}). Para mudar, ajuste o V0 em Premissas V0.</Text> : null}
+            <Row><Th w={80} left>Mês</Th><Th w={100}>{orcV0 ? nomeV0(Y) : 'Orçamento'}</Th><Th w={100}>Realizado</Th><Th w={100}>Projeção</Th><Th w={80}>Desvio</Th><Th w={64}>%</Th></Row>
             {MS.map((m, i) => (
               <Row key={m}>
                 <Text style={{ width: 80, fontFamily: font, fontSize: 14, color: c.ink }}>{m}/{yy(Y)}</Text>

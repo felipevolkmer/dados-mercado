@@ -40,19 +40,19 @@ function Gate() {
   return <Shell />;
 }
 
-const TABS = [{ href: '/', label: 'Painel', ic: '▦' }, { href: '/relatorios', label: 'Relatórios', ic: '☰' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
+const TABS = [{ href: '/', label: 'Painel', ic: '▦' }, { href: '/relatorios', label: 'Relatórios', ic: '☰' }, { href: '/premissas', label: 'Premissas V0', curto: 'V0', ic: '◇' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
 
 /** Moldura: barra lateral no computador, barra superior no celular. */
 function Shell() {
   const path = usePathname();
   const { width } = useWindowDimensions();
-  const { user, isMaster, perfil } = useApp();
+  const { user, isMaster, perfil, pode } = useApp();
   const aprovaUsuarios = isMaster || perfil?.role === 'aprovador' && perfil.status === 'ativo';
   const pend = usePendingCount(aprovaUsuarios);
   const lateral = width >= 1000;
   const narrow = width < 640;
   const [menu, setMenu] = useState(false);
-  const tabs = perfil?.senhaTemporaria ? [] : TABS.filter(t => t.href !== '/usuarios' || aprovaUsuarios);
+  const tabs = perfil?.senhaTemporaria ? [] : TABS.filter(t => (t.href !== '/usuarios' || aprovaUsuarios) && (t.href !== '/premissas' || pode.nivel >= 2));
   // Senha temporária (cadastro feito pelo master): só a página Meu perfil até trocar a senha.
   const trocarSenha = !!perfil?.senhaTemporaria && !path.startsWith('/perfil');
   // a página de um relatório (/relatorio/...) fica sob a aba Relatórios
@@ -115,7 +115,7 @@ function Shell() {
               const on = ativo(t.href);
               return (
                 <Pressable key={t.href} accessibilityRole="link" onPress={() => router.navigate(t.href)} style={[{ paddingHorizontal: narrow ? 6 : 16, paddingVertical: 8, borderRadius: 7, flex: narrow ? 1 : undefined, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }, on && { backgroundColor: c.surf, borderWidth: 1, borderColor: c.line }]}>
-                  <Text numberOfLines={1} style={{ fontFamily: font, fontWeight: '600', fontSize: narrow ? 13 : 14, color: on ? c.ink : c.mute }}>{t.label}</Text>
+                  <Text numberOfLines={1} style={{ fontFamily: font, fontWeight: '600', fontSize: narrow ? 13 : 14, color: on ? c.ink : c.mute }}>{narrow && 'curto' in t ? t.curto : t.label}</Text>
                   {t.href === '/usuarios' && pend ? <Text style={{ fontFamily: font, fontSize: 11, fontWeight: '700', color: '#fff', backgroundColor: c.acc, borderRadius: 99, paddingHorizontal: 6, overflow: 'hidden' }}>{pend}</Text> : null}
                 </Pressable>
               );

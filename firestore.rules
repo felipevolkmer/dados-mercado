@@ -156,6 +156,45 @@ service cloud.firestore {
       }
     }
 
+    // Premissas V0 de cada ano (v0/2026, v0/2027...): todos os membros leem; aprovador e master
+    // criam, editam, aprovam e reabrem. Aprovado fica travado: só sai dele reabrindo (volta a rascunho).
+    // "aprovado" guarda a cópia em uso pelos relatórios e só muda na aprovação.
+    match /v0/{ano} {
+      function v0Path(n) { return /databases/$(database)/documents/v0/$(ano)/versoes/$(string(n)); }
+      allow read: if member();
+      allow create: if nivel() >= 3
+        && request.resource.data.updatedBy.uid == request.auth.uid
+        && request.resource.data.createdBy.uid == request.auth.uid
+        && request.resource.data.ano == int(ano)
+        && request.resource.data.status == 'rascunho'
+        && request.resource.data.aprovado == null
+        && request.resource.data.versaoAtual == 1
+        && existsAfter(v0Path(1));
+      allow update: if nivel() >= 3
+        && request.resource.data.updatedBy.uid == request.auth.uid
+        && request.resource.data.ano == resource.data.ano
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.status in ['rascunho', 'aprovado']
+        && (resource.data.status == 'rascunho' || request.resource.data.status == 'rascunho')
+        && request.resource.data.versaoAtual == resource.data.versaoAtual + 1
+        && (request.resource.data.status == 'aprovado'
+            ? (request.resource.data.aprovado.versao == request.resource.data.versaoAtual
+               && request.resource.data.aprovado.ano == resource.data.ano
+               && request.resource.data.aprovado.state == request.resource.data.state)
+            : request.resource.data.get('aprovado', null) == resource.data.get('aprovado', null))
+        && existsAfter(v0Path(request.resource.data.versaoAtual));
+      allow delete: if false;
+
+      match /versoes/{n} {
+        allow read: if member();
+        allow create: if nivel() >= 3
+          && request.resource.data.by.uid == request.auth.uid
+          && request.resource.data.n == getAfter(/databases/$(database)/documents/v0/$(ano)).data.versaoAtual
+          && n == string(request.resource.data.n);
+        allow update, delete: if false;
+      }
+    }
+
     // Formato anterior (rascunhos compartilhados): leitura e conversão pela equipe que edita.
     match /rascunhos/{id} {
       allow read: if nivel() >= 2;

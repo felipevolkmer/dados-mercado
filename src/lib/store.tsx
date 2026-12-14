@@ -6,14 +6,16 @@
 //     createdAt/createdBy, updatedAt/updatedBy, versaoAtual, enviadoAt/enviadoBy, nota
 //   relatorios/{rid}/versoes/{n}     cada versão salva: n, state, at, by, nota
 //   drafts/{uid}                     edição em andamento de cada pessoa: rid, base, state, alterado
+//   v0/{ano}                         premissas V0 do ano (ver lib/v0store.tsx); o relatório guarda uma cópia em state.v0
 //   reports/*, rascunhos/*           formatos antigos (somente leitura / conversão)
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { ReportState, TipoRel, emptyState, cleanState, calc, mesclarEdicao, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
+import { ReportState, TipoRel, emptyState, cleanState, cleanV0Snap, calc, mesclarEdicao, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
 import { MODELO_PADRAO, MODELOS } from '@/modelos';
+import { aplicarV0, v0Desatualizado } from './v0';
 
 const n = (v: unknown) => (v == null || !isFinite(Number(v)) ? null : Number(v));
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -333,6 +335,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (!st) st = await versaoState(r, mt.versaoAtual);
     st = comNome(st, mt);
+    if (permissoes(perfilRef.current).editar(mt)) {
+      // Liga o relatório ao V0 aprovado do ano de referência (desvios automáticos e receita orçada).
+      let v = null;
+      try { const d = await getDoc(doc(db, 'v0', String(st.cfg.ano))); v = d.exists() ? cleanV0Snap(d.data().aprovado) : null; } catch {}
+      if (v0Desatualizado(st, v)) { st = aplicarV0(st, v); alt = true; }
+    }
     definir(r, st, b, alt);
     setMesclada(info);
     if (info) gravarDraft(st, true);
