@@ -1,5 +1,5 @@
 // Lista de relatórios (cards dos modelos e tabela com filtros) e avisos da semana.
-// Fica no bloco retrátil abaixo do painel da página inicial.
+// É a página da aba Relatórios (src/app/relatorios.tsx).
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';

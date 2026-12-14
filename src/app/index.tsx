@@ -1,7 +1,7 @@
 // Página inicial: painel da Diretoria com os números do report escolhido (por padrão, o último
-// enviado), gráficos e explicações curtas. Abaixo, num bloco retrátil, a lista e o histórico.
+// enviado), gráficos e explicações curtas e o botão do PDF completo. A lista fica na aba Relatórios.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MS, ReportState, SEM_COR, calc, fmtD, mm, mudancas, nf, pc, pcs, semaforoTxt, sg } from '@/lib/model';
@@ -9,15 +9,13 @@ import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
 import { Tag } from '@/components/Meta';
-import { Avisos, ListaRelatorios } from '@/components/ListaRelatorios';
+import { Avisos } from '@/components/ListaRelatorios';
 
 export default function Painel() {
   const { relatorios, listaPronta, pode, perfil, estadoDe } = useApp();
   const { width } = useWindowDimensions();
   const narrow = width < 760;
   const [escolhido, setEscolhido] = useState('');
-  const [aberto, setAberto] = useState(false);
-  const [filtroLista, setFiltroLista] = useState<'todos' | 'aprovacao'>('todos');
   const [S, setS] = useState<{ id: string; st: ReportState } | null>(null);
   const [erro, setErro] = useState('');
 
@@ -52,7 +50,7 @@ export default function Painel() {
             </Text>
           </View>
           {atual ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, width: narrow ? '100%' : undefined }}>
               {semanais.length > 1 ? (
                 <Dropdown label="Report" value={atual.id} minWidth={narrow ? 260 : 340} onChange={v => setEscolhido(v)}
                   options={semanais.filter(r => r.status === 'enviado' || pode.criar).map(r => ({ v: r.id, l: `${nomeRel(r)}${r.status !== 'enviado' ? ` (${STATUS_REL[r.status].l.toLowerCase()})` : ''}` }))} />
@@ -64,7 +62,7 @@ export default function Painel() {
       </View>
 
       <View style={{ width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: narrow ? 14 : 28, marginTop: narrow ? -54 : -66, gap: 16 }}>
-        <Avisos onVerAguardando={() => { setFiltroLista('aprovacao'); setAberto(true); }} />
+        <Avisos onVerAguardando={() => router.push({ pathname: '/relatorios', params: { f: 'aprovacao' } })} />
         {erro ? <Text style={{ color: c.neg, fontFamily: font, backgroundColor: c.surf, padding: 10, borderRadius: 8 }}>{erro}</Text> : null}
         {!atual ? (
           <Bloco titulo="Painel" w={1}>
@@ -74,25 +72,6 @@ export default function Painel() {
           <Indicadores S={pronto} r={atual} enviados={enviados} />
         )}
 
-        {/* bloco retrátil com a lista e o histórico */}
-        <View style={[st.card, { overflow: 'hidden' }]}>
-          <Pressable onPress={() => setAberto(!aberto)} accessibilityRole="button" accessibilityState={{ expanded: aberto }}
-            style={({ hovered }: any) => [{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 16 }, hovered && { backgroundColor: c.surf2 }]}>
-            <Text style={{ fontSize: 14, color: c.mute, width: 16 }}>{aberto ? '▾' : '▸'}</Text>
-            <View style={{ flex: 1, minWidth: 200 }}>
-              <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '600', color: c.ink }}>Relatórios e histórico</Text>
-              <Text style={[st.muted, { fontSize: 12.5 }]}>{enviados.length} {enviados.length === 1 ? 'report enviado' : 'reports enviados'}{pode.criar ? ` · ${semanais.length - enviados.length} em andamento` : ''} · {aberto ? 'toque para recolher' : 'toque para ver a lista, as versões e criar relatórios'}</Text>
-            </View>
-            {atual && pronto ? <Btn small label="↓ PDF completo" onPress={pdf} /> : null}
-            {atual ? <Btn small label="Abrir relatório" onPress={() => router.push({ pathname: '/relatorio/[id]', params: { id: atual.id } })} /> : null}
-          </Pressable>
-          {aberto ? (
-            <View style={{ padding: narrow ? 12 : 16, paddingTop: 0, borderTopWidth: 1, borderColor: c.line }}>
-              <View style={{ height: 14 }} />
-              <ListaRelatorios key={filtroLista} embutido filtroInicial={filtroLista} />
-            </View>
-          ) : null}
-        </View>
       </View>
     </ScrollView>
   );
