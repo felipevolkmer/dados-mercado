@@ -40,7 +40,7 @@ function Gate() {
   return <Shell />;
 }
 
-const TABS = [{ href: '/', label: 'Relatórios', ic: '▤' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
+const TABS = [{ href: '/', label: 'Painel', ic: '▦' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
 
 /** Moldura: barra lateral no computador, barra superior no celular. */
 function Shell() {
