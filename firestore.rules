@@ -195,6 +195,16 @@ service cloud.firestore {
       }
     }
 
+    // Curva de Sensibilidade: percentual da Parcela B sobre a receita. Todos leem; aprovador e master alteram.
+    match /config/sensibilidade {
+      allow read: if member();
+      allow create, update: if nivel() >= 3
+        && request.resource.data.keys().hasOnly(['pct', 'updatedAt', 'updatedBy'])
+        && request.resource.data.pct is number && request.resource.data.pct > 0 && request.resource.data.pct < 100
+        && request.resource.data.updatedBy.uid == request.auth.uid;
+      allow delete: if false;
+    }
+
     // Formato anterior (rascunhos compartilhados): leitura e conversão pela equipe que edita.
     match /rascunhos/{id} {
       allow read: if nivel() >= 2;

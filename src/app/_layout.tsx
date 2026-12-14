@@ -40,7 +40,7 @@ function Gate() {
   return <Shell />;
 }
 
-const TABS = [{ href: '/', label: 'Painel', ic: '▦' }, { href: '/relatorios', label: 'Relatórios', ic: '☰' }, { href: '/premissas', label: 'Premissas V0', curto: 'V0', ic: '◇' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
+const TABS = [{ href: '/', label: 'Painel', ic: '▦' }, { href: '/relatorios', label: 'Relatórios', ic: '☰' }, { href: '/premissas', label: 'Premissas V0', curto: 'V0', ic: '◇' }, { href: '/sensibilidade', label: 'Curva de Sensibilidade', curto: 'Curva', ic: '∿' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
 
 /** Moldura: barra lateral no computador, barra superior no celular. */
 function Shell() {
