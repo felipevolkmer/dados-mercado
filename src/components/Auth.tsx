@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { signInWithGoogle, signOutAll } from '@/lib/googleAuth';
-import { authError, resendVerification, resetPassword, signInEmail, signUpEmail } from '@/lib/emailAuth';
+import { REGRAS_SENHA, authError, resendVerification, resetPassword, senhaForte, signInEmail, signUpEmail } from '@/lib/emailAuth';
 import { useApp } from '@/lib/store';
 import { auth } from '@/lib/firebase';
 import { Btn, Spinner, c, font, st } from './ui';
@@ -55,7 +55,7 @@ export function Login() {
     if (!email.trim() || !pass) { setErr('Preencha e-mail e senha.'); return; }
     if (mode === 'criar') {
       if (!name.trim()) { setErr('Digite seu nome.'); return; }
-      if (pass.length < 8) { setErr('Use uma senha com pelo menos 8 caracteres.'); return; }
+      if (!senhaForte(pass)) { setErr('A senha ainda não atende a todos os requisitos abaixo.'); return; }
       if (pass !== pass2) { setErr('As senhas não conferem.'); return; }
       run('email', () => signUpEmail(name, email, pass));
     } else run('email', () => signInEmail(email, pass));
@@ -89,7 +89,20 @@ export function Login() {
       {mode === 'criar' ? <Input label="Nome" value={name} onChangeText={setName} autoComplete="name" textContentType="name" /> : null}
       <Input label="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" onSubmitEditing={mode === 'recuperar' ? submit : undefined} />
       {mode !== 'recuperar' ? (
-        <Input label={mode === 'criar' ? 'Senha (mínimo 8 caracteres)' : 'Senha'} value={pass} onChangeText={setPass} secureTextEntry autoComplete={mode === 'criar' ? 'new-password' : 'current-password'} textContentType={mode === 'criar' ? 'newPassword' : 'password'} onSubmitEditing={mode === 'entrar' ? submit : undefined} />
+        <Input label="Senha" value={pass} onChangeText={setPass} secureTextEntry autoComplete={mode === 'criar' ? 'new-password' : 'current-password'} textContentType={mode === 'criar' ? 'newPassword' : 'password'} onSubmitEditing={mode === 'entrar' ? submit : undefined} />
+      ) : null}
+      {mode === 'criar' ? (
+        <View style={{ gap: 4, marginTop: -6 }} accessibilityLabel="Requisitos da senha">
+          {REGRAS_SENHA.map(r => {
+            const ok = r.ok(pass);
+            return (
+              <View key={r.l} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ width: 16, textAlign: 'center', fontSize: 13, fontWeight: '700', color: ok ? c.pos : '#98a3ad' }}>{ok ? '✓' : '•'}</Text>
+                <Text style={{ fontFamily: font, fontSize: 13, color: ok ? c.pos : c.mute }}>{r.l}</Text>
+              </View>
+            );
+          })}
+        </View>
       ) : null}
       {mode === 'criar' ? <Input label="Confirme a senha" value={pass2} onChangeText={setPass2} secureTextEntry autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} /> : null}
 
