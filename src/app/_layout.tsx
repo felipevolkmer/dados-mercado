@@ -40,7 +40,7 @@ function Gate() {
   return <Shell />;
 }
 
-const TABS = [{ href: '/', label: 'Painel', ic: '▦' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
+const TABS = [{ href: '/', label: 'Painel', ic: '▦' }, { href: '/relatorios', label: 'Relatórios', ic: '☰' }, { href: '/usuarios', label: 'Usuários', ic: '◎' }] as const;
 
 /** Moldura: barra lateral no computador, barra superior no celular. */
 function Shell() {
@@ -52,7 +52,8 @@ function Shell() {
   const narrow = width < 640;
   const [menu, setMenu] = useState(false);
   const tabs = TABS.filter(t => t.href !== '/usuarios' || isMaster);
-  const ativo = (href: string) => (href === '/' ? !path.startsWith('/usuarios') : path.startsWith(href));
+  // a página de um relatório (/relatorio/...) fica sob a aba Relatórios
+  const ativo = (href: string) => (href === '/' ? path === '/' || path === '' : href === '/relatorios' ? path.startsWith('/relatorio') : path.startsWith(href));
   const nome = user?.displayName || user?.email || '';
   const perfilL = perfil ? ROLE_INFO[perfil.role].l : '';
 

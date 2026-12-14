@@ -29,7 +29,7 @@ export default function RelatorioLayout() {
   }, [meta, rid, id, ready, alterado, versao, base, abrir]);
 
   if (!ready || rid !== id) return <Center><Spinner /></Center>;
-  if (!meta) return <Center><Text style={st.h2}>Relatório não encontrado</Text><Btn label="Voltar aos relatórios" onPress={() => router.replace('/')} /></Center>;
+  if (!meta) return <Center><Text style={st.h2}>Relatório não encontrado</Text><Btn label="Voltar aos relatórios" onPress={() => router.replace('/relatorios')} /></Center>;
 
   const aba = path.endsWith('/dados') ? 'dados' : path.endsWith('/versoes') ? 'versoes' : 'relatorio';
   const go = (a: string) => router.replace({ pathname: a === 'relatorio' ? '/relatorio/[id]' : `/relatorio/[id]/${a}` as any, params: { id } });
@@ -45,7 +45,7 @@ export default function RelatorioLayout() {
     <View style={{ flex: 1 }}>
       <View style={{ backgroundColor: c.surf, borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: narrow ? 14 : 28, paddingTop: 14, gap: 10 }}>
         <View style={{ width: '100%', maxWidth: 1180, alignSelf: 'center', gap: 10 }}>
-          <Pressable onPress={() => router.push('/')} hitSlop={8}><Text style={{ fontFamily: font, fontSize: 13.5, fontWeight: '600', color: c.navy }}>← Relatórios</Text></Pressable>
+          <Pressable onPress={() => router.push('/relatorios')} hitSlop={8}><Text style={{ fontFamily: font, fontSize: 13.5, fontWeight: '600', color: c.navy }}>← Relatórios</Text></Pressable>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 260, gap: 4 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -134,7 +134,7 @@ export default function RelatorioLayout() {
             try {
               if (alterado) await descartar();
               await excluir(id);
-              setModal(''); router.replace('/');
+              setModal(''); router.replace('/relatorios');
             } catch { flash('Não foi possível excluir.'); setModal(''); }
             setExcluindo(false);
           }} />
