@@ -125,7 +125,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           })}
         </Bloco>
         <Bloco titulo="O que mudou nesta semana" w={1} extra={S.prev ? <Text style={[st.muted, { fontSize: 12 }]}>vs {fmtD(S.prev.cfg.data)}</Text> : null}
-          dica={S.prev ? 'Indicadores que mudaram desde o report anterior. O resto segue sem alteração.' : 'Primeiro report da série: ainda não há com o que comparar.'}>
+          dica={S.prev ? 'Indicadores que mudaram desde o report anterior. O resto segue sem alteração.' : 'Leitura da semana feita pela equipe.'}>
           {S.mudou.bullets.filter(b => b.trim()).slice(0, 3).map((b, i) => <Text key={i} style={[st.p, { fontSize: 13.5 }]}>• {b}</Text>)}
           {mud.slice(0, 6).map(m => (
             <View key={m.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'baseline', paddingVertical: 4, borderBottomWidth: 1, borderColor: '#eef1f4' }}>

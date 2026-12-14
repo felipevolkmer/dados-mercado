@@ -43,7 +43,7 @@ export function Resumo({ S }: { S: ReportState }) {
         <KpiRow l={`Desvio de receita ${Y}`} v={K.totOrc ? mm(K.desv) : '–'} vt={K.totOrc ? K.desv : null} d={K.totOrc ? <Pill v={K.desvPct}>{pcs(K.desvPct)} · assertividade {pc(K.acc)}</Pill> : null} />
         <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} d={S.merc.anoVar != null ? <Pill v={S.merc.anoVar}>{pcs(S.merc.anoVar / 100)} a/a</Pill> : null} />
         <KpiRow l={`Contratação ${Y}`} v={S.riscos.contr == null ? '–' : nf(S.riscos.contr, 1) + '%'} d={<Text style={[st.muted, { fontSize: 12.5 }]}>faixa {nf(S.riscos.limInf ?? 100, 0)}–{nf(S.riscos.limite ?? 105, 0)}%</Text>} />
-        <KpiRow l="Mudanças desde o anterior" v={S.prev ? String(mud) : '–'} d={<Text style={[st.muted, { fontSize: 12.5 }]}>{S.prev ? `indicadores · receita até ${MS[S.cfg.ref - 1].toLowerCase()}` : 'primeiro report da série'}</Text>} />
+        {S.prev ? <KpiRow l="Mudanças desde o anterior" v={String(mud)} d={<Text style={[st.muted, { fontSize: 12.5 }]}>{`indicadores · receita até ${MS[S.cfg.ref - 1].toLowerCase()}`}</Text>} /> : null}
       </View>
     </Card>
   );
