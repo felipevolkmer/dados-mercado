@@ -6,7 +6,8 @@ rules_version = '2';
 //
 // Perfis (nível):
 //   1 visualizador  só lê relatórios enviados
-//   2 editor        cria relatórios; edita os próprios em rascunho ou em aprovação
+//   2 editor        cria relatórios; edita os próprios e os abertos automaticamente
+//                   (report da semana), em rascunho ou em aprovação
 //                   ("membro", do formato anterior, vale como editor)
 //   3 aprovador     edita qualquer relatório em rascunho ou em aprovação; aprova para envio
 //   4 master        tudo do aprovador + usuários + exclui relatórios enviados
@@ -79,7 +80,11 @@ service cloud.firestore {
       function autorOk(a) { return a.uid == request.auth.uid; }
       // "elaboracao" é o nome antigo de "rascunho".
       function aberto(st) { return st in ['rascunho', 'elaboracao', 'aprovacao']; }
-      function podeEditar(d) { return aberto(d.status) && (nivel() >= 3 || (nivel() == 2 && d.createdBy.uid == request.auth.uid)); }
+      function podeEditar(d) {
+        return aberto(d.status) && (nivel() >= 3
+          || (nivel() == 2 && (d.createdBy.uid == request.auth.uid || d.get('automatico', false) == true)));
+      }
+      function podeExcluir(d) { return aberto(d.status) && (nivel() >= 3 || (nivel() == 2 && d.createdBy.uid == request.auth.uid)); }
 
       allow read: if member() && (resource.data.status == 'enviado' || nivel() >= 2);
 
@@ -101,11 +106,12 @@ service cloud.firestore {
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.titulo == resource.data.titulo
+        && request.resource.data.get('automatico', false) == resource.data.get('automatico', false)
         && request.resource.data.versaoAtual == resource.data.versaoAtual + 1
         && existsAfter(/databases/$(database)/documents/relatorios/$(rid)/versoes/$(string(request.resource.data.versaoAtual)));
 
       // Enviados: só o master exclui. Abertos: quem pode editar.
-      allow delete: if master() || podeEditar(resource.data);
+      allow delete: if master() || podeExcluir(resource.data);
 
       match /versoes/{n} {
         allow read: if member() && (nivel() >= 2 || get(/databases/$(database)/documents/relatorios/$(rid)).data.status == 'enviado');

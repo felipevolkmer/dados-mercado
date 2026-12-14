@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, StatusRel, useApp } from '@/lib/store';
-import { MF, MS, ReportState, fmtD, pc } from '@/lib/model';
+import { MF, MS, ReportState, fmtD, isoHoje, pc, quintaDe, segundaDe } from '@/lib/model';
 import { MODELOS, Modelo, modeloDe } from '@/modelos';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
 import { exportPdf } from '@/lib/pdf';
@@ -43,9 +43,18 @@ export default function Relatorios() {
   const visiveis = lista.slice(pg * POR_PAGINA, pg * POR_PAGINA + POR_PAGINA);
   const pend = pendente ? relatorios.find(r => r.id === pendente) : undefined;
   const aguardando = pode.aprovar ? relatorios.filter(r => r.status === 'aprovacao').length : 0;
+  // Report da semana: aberto na segunda, emitido até quinta.
+  const hoje = isoHoje(), seg = segundaDe();
+  const daSemana = relatorios.find(r => r.semana === seg && r.status !== 'enviado');
 
   if (!listaPronta) return <Center><Spinner /></Center>;
 
+  /** Prazo de emissão (quinta-feira da semana) dos reports ainda não enviados. */
+  const prazo = (r: Relatorio) => {
+    if (r.status === 'enviado' || !r.semana) return null;
+    const q = quintaDe(r.semana);
+    return hoje > q ? { txt: `Emissão atrasada (prazo ${fmtD(q)})`, cor: c.neg } : hoje === q ? { txt: 'Emissão hoje', cor: c.acc } : { txt: `Emissão até ${fmtD(q)}`, cor: c.mute };
+  };
   const quem = (a: { uid: string; name: string }) => (a.uid && a.uid === user?.uid ? 'Você' : a.name || 'Alguém');
   const mudar = (fn: () => void) => { fn(); setPagina(0); };
   const abrir = async (r: Relatorio) => {
@@ -75,12 +84,16 @@ export default function Relatorios() {
     const x = STATUS_REL[r.status];
     return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}><Tag fg={x.fg} bg={x.bg}>{x.l}</Tag>{pendente === r.id ? <Tag fg="#fff" bg={c.acc}>não salvo</Tag> : null}</View>;
   };
-  const nome = (r: Relatorio) => (
-    <View style={{ gap: 2, flexShrink: 1 }}>
-      <Text numberOfLines={2} style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{r.titulo}</Text>
-      <Text style={[st.muted, { fontSize: 12.5 }]}>{r.origem === 'relatorio' ? `v${r.versaoAtual}` : 'formato antigo'} · até {MS[r.ref - 1]}/{r.ano}{r.kpi.acc != null ? ` · assertividade ${pc(r.kpi.acc)}` : ''}</Text>
-    </View>
-  );
+  const nome = (r: Relatorio) => {
+    const p = prazo(r);
+    return (
+      <View style={{ gap: 2, flexShrink: 1 }}>
+        <Text numberOfLines={2} style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{r.titulo}</Text>
+        <Text style={[st.muted, { fontSize: 12.5 }]}>{r.numero != null ? `nº ${r.numero} · ` : ''}v{r.versaoAtual}{r.automatico ? ' · aberto automaticamente' : ''}{r.kpi.acc != null ? ` · assertividade ${pc(r.kpi.acc)}` : ''}</Text>
+        {p ? <Text style={{ fontFamily: font, fontSize: 12, fontWeight: '700', color: p.cor }}>{p.txt}</Text> : null}
+      </View>
+    );
+  };
   const pessoa = (a: { uid: string; name: string }, sub?: string) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
       <Avatar nome={a.name} />
@@ -116,6 +129,14 @@ export default function Relatorios() {
         {pend && pode.editar(pend) ? (
           <Faixa cor={['#fbeee2', '#efc79f']} texto={<>Você tem alterações ainda não salvas em <Text style={{ fontWeight: '700' }}>“{pend.titulo}”</Text>.</>}>
             <Btn small kind="pri" label="Continuar editando" onPress={() => router.push({ pathname: '/relatorio/[id]', params: { id: pend.id } })} />
+          </Faixa>
+        ) : null}
+        {daSemana && pode.criar ? (
+          <Faixa cor={hoje >= quintaDe(seg) ? ['#fbe4e2', '#efb5b0'] : ['#e6eef7', '#c5d6ea']} texto={<>
+            <Text style={{ fontWeight: '700' }}>{daSemana.titulo}{daSemana.numero != null ? ` (nº ${daSemana.numero})` : ''}</Text>
+            {` · ${STATUS_REL[daSemana.status].l.toLowerCase()} · emissão ${hoje === quintaDe(seg) ? 'hoje' : hoje > quintaDe(seg) ? 'atrasada desde ' + fmtD(quintaDe(seg)) : 'até quinta, ' + fmtD(quintaDe(seg))}, para estar disponível na sexta de manhã.`}
+          </>}>
+            <Btn small kind="pri" label={pode.editar(daSemana) ? 'Preencher' : 'Abrir'} onPress={() => router.push({ pathname: daSemana.status === 'rascunho' && pode.editar(daSemana) ? '/relatorio/[id]/dados' : '/relatorio/[id]', params: { id: daSemana.id } })} />
           </Faixa>
         ) : null}
         {aguardando ? (
@@ -286,7 +307,7 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
     setBase(baseInicial || (ultimo ? ultimo.id : 'excel'));
     setRef(ultimo ? ultimo.ref : Math.max(1, new Date().getMonth()));
     setData(hojeISO());
-    setTitulo(`Report ${fmtD(hojeISO())}`);
+    setTitulo(`Report semanal ${fmtD(hojeISO())}`);
   }
   if (!aberto && prep) setPrep(false);
 

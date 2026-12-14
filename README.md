@@ -8,9 +8,9 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 
 | Aba | Conteúdo |
 | --- | --- |
-| **Relatórios** (página inicial) | Cards dos **modelos** de relatório (hoje, o Report Mercado; os próximos entram ao lado) e uma tabela com todos os relatórios: status, quem criou, quem modificou por último e data. Filtros por status, modelo e “criados por mim”, busca e paginação. **+ Novo relatório** pede título, data dd/mm/aaaa, mês da receita realizada e de onde vêm os dados (último report enviado ou planilha Excel no layout do modelo). |
-| **Relatório › Relatório** | O report final com resumo ao lado. Toque num parágrafo para ajustar a redação. Botões conforme o perfil e o status: **Baixar PDF**, **Salvar versão**, **Enviar para aprovação**, **Devolver**, **Aprovar e enviar** e **Excluir**. |
-| **Relatório › Dados** | Sete etapas: parâmetros, mercado, receita, clima, indústria, anomalia climática e fechamento. Na web, aceita colar colunas do Excel. |
+| **Relatórios** (página inicial) | Cards dos **modelos** de relatório (hoje, o Report Mercado semanal; os próximos entram ao lado), aviso do report da semana com o prazo de emissão e uma tabela com todos os relatórios: status, quem criou, quem modificou por último e data. Filtros por status, modelo e “criados por mim”, busca e paginação. **+ Novo relatório** pede título, data dd/mm/aaaa, mês da receita realizada e de onde vêm os dados (último report enviado ou planilha Excel no layout do modelo). |
+| **Relatório › Relatório** | O report final (o mesmo HTML do PDF) com semáforo, resumo e pendências ao lado. Botões conforme o perfil e o status: **Baixar PDF**, **Salvar versão**, **Enviar para aprovação**, **Devolver**, **Aprovar e enviar** e **Excluir**. |
+| **Relatório › Dados** | Uma etapa por seção do report (cabeçalho, o que mudou, premissas, realizado x projetado, clima, economia, GD, mercado livre, riscos, marcos e nota), cada uma marcada quando mudou desde o report anterior. Baixar e importar a planilha Excel de layout fixo. |
 | **Relatório › Versões** | Todas as versões salvas (v1, v2…), com autor, data, nota e indicadores. Ver, baixar PDF ou restaurar qualquer uma (restaurar cria uma versão nova). |
 | **Usuários** | Só para o master. Aprova ou recusa cadastros, bloqueia e reativa contas, define o perfil de cada pessoa e convida por e-mail. |
 
@@ -21,11 +21,19 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 | Perfil | Pode |
 | --- | --- |
 | **Visualizador** | Ver e baixar os relatórios enviados. |
-| **Editor** | O anterior + criar relatórios e editar os próprios em rascunho ou em aprovação (e excluí-los). |
+| **Editor** | O anterior + criar relatórios e editar os próprios e os abertos automaticamente (report da semana), em rascunho ou em aprovação; excluir os próprios. |
 | **Aprovador** | O anterior + editar relatórios de outros em rascunho ou em aprovação e aprovar para envio. |
 | **Master** | O anterior + gerenciar usuários e excluir relatórios já enviados. |
 
 Relatórios enviados não são editados por ninguém. As alterações ficam numa área de trabalho pessoal (salva sozinha) até a pessoa clicar em **Salvar versão**; se outra pessoa salvou uma versão nesse meio-tempo, o app avisa e a nova versão entra depois da dela. As mesmas regras valem no servidor (`firestore.rules`). Contas do formato anterior com perfil `membro` valem como editor; relatórios com status `elaboracao` valem como rascunho.
+
+### Report Mercado semanal
+
+- **Abertura automática:** toda segunda-feira, o primeiro editor, aprovador ou master que entra no app abre o report da semana (id `semanal-AAAA-MM-DD`, com a segunda-feira), copiando os dados do report anterior e guardando uma cópia dele para comparação. O id fixo impede dois reports na mesma semana. Editores podem editar esses reports abertos automaticamente.
+- **Prazo:** emissão (aprovação) até quinta-feira, para estar disponível na sexta de manhã. O app avisa quando o prazo é hoje ou está atrasado.
+- **Regra de ouro:** o report compara cada seção com o anterior. Tudo aparece, o que mudou fica destacado em amarelo e o que não mudou leva a marca “sem alteração”. A seção 1 (“O que mudou”) é montada sozinha com os indicadores que mudaram, e o editor escreve 2 ou 3 bullets de leitura.
+- **Estrutura:** 0. cabeçalho com semáforo (mercado, receita, contratação); 1. o que mudou; 2. premissas vigentes (painel fixo, com “alterada?”); 3. realizado x projetado; 4. vetores do mercado (clima, economia, GD, mercado livre); 5. impactos e riscos; 6. próximos marcos; 7. nota metodológica.
+- O modelo mensal anterior saiu do app. Os relatórios dele continuam guardados no banco, mas não aparecem mais.
 
 ### Modelos
 

@@ -26,9 +26,9 @@ export function Btn({ label, onPress, kind = 'sec', disabled, small, icon, style
 
 export const Card = ({ children, style }: { children: React.ReactNode; style?: ViewStyle | ViewStyle[] }) => <View style={[st.card, style as any]}>{children}</View>;
 
-export function Field({ label, value, onChange, multiline, ...p }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean } & Omit<TextInputProps, 'value' | 'onChange'>) {
+export function Field({ label, value, onChange, multiline, box, ...p }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean; box?: ViewStyle } & Omit<TextInputProps, 'value' | 'onChange'>) {
   return (
-    <View style={{ gap: 5, flexGrow: 1, flexBasis: 220 }}>
+    <View style={[{ gap: 5, flexGrow: 1, flexBasis: 220 }, box]}>
       <Text style={st.lbl}>{label}</Text>
       <TextInput value={value} onChangeText={onChange} multiline={multiline} style={[st.inp, multiline && { minHeight: 110, textAlignVertical: 'top' }]} placeholderTextColor="#98a3ad" {...p} />
     </View>
