@@ -244,9 +244,10 @@ function Mudou({ S, set }: { S: ReportState; set: SetFn }) {
   const lista = mudancas(S);
   return (
     <>
-      <Card style={{ padding: 16, gap: 10 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Indicadores que mudaram{S.prev ? ` desde o report de ${fmtD(S.prev.cfg.data)}` : ''}</Text>
-        {!S.prev ? <Text style={st.muted}>Primeiro report da série: não há report anterior para comparar.</Text> : !lista.length ? <Text style={st.muted}>Nada mudou ainda. A tabela aparece conforme os dados forem atualizados nas outras seções.</Text> : (
+      {/* sem report anterior no app, não há tabela de comparação: o card não aparece */}
+      {S.prev ? <Card style={{ padding: 16, gap: 10 }}>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Indicadores que mudaram desde o report de {fmtD(S.prev.cfg.data)}</Text>
+        {!lista.length ? <Text style={st.muted}>Nada mudou ainda. A tabela aparece conforme os dados forem atualizados nas outras seções.</Text> : (
           <ScrollView horizontal>
             <View>
               <Row><Th w={230} left>Indicador</Th><Th w={170} left>Anterior</Th><Th w={170} left>Atual</Th><Th w={200} left>Variação (pode ajustar)</Th></Row>
@@ -261,7 +262,7 @@ function Mudou({ S, set }: { S: ReportState; set: SetFn }) {
             </View>
           </ScrollView>
         )}
-      </Card>
+      </Card> : null}
       <Card style={{ padding: 16, gap: 12 }}>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Leitura da semana</Text>
         <Text style={[st.muted, { fontSize: 13 }]}>Dois ou três bullets curtos. Comece pela conclusão (ex.: “Cenário de mercado mantido.”).</Text>

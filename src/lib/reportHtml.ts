@@ -77,7 +77,7 @@ export function reportHtml(S: ReportState) {
   const mud = mudancas(S);
   const bullets = S.mudou.bullets.filter(b => b.trim());
   const sec1 = !tem
-    ? '<p class="leg">Primeiro report da série: não há report anterior para comparar.</p>'
+    ? ''
     : `${mud.length ? `<table class="t"><tr><th>Indicador</th><th>Report anterior${P ? ` (${esc(fmtD(P.cfg.data))})` : ''}</th><th>Report atual (${esc(fmtD(S.cfg.data))})</th><th>Variação</th></tr>${mud.map(m => `<tr><td>${esc(m.nome)}</td><td>${esc(m.antes)}</td><td><b>${esc(m.agora)}</b></td><td>${esc(m.variacao)}</td></tr>`).join('')}</table>` : '<p>Nenhum indicador mudou em relação ao report anterior.</p>'}`;
   const sec1b = bullets.length ? `<ul>${bullets.map(b => `<li>${br(b)}</li>`).join('')}</ul>` : '';
 
