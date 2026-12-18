@@ -5,7 +5,7 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
-import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
+import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
 import { compararV0, nomeV0 } from '@/lib/v0';
 import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
@@ -195,7 +195,7 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
 }
 
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
-  const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+  const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), meta = metaContr(S), mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
   const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
   const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
@@ -226,7 +226,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           ))}
           {mud.length > 6 ? <Text style={[st.muted, { fontSize: 12 }]}>+ {mud.length - 6} no relatório completo</Text> : null}
         </Bloco>
-        <Bloco titulo="Contratação" w={1} dica={`Energia contratada sobre a carga de ${Y}. O Decreto 5.163/2004 exige contratação entre ${nf(inf, 0)}% e ${nf(lim, 0)}%: abaixo, há exposição ao mercado de curto prazo e penalidade; acima, a sobrecontratação pode não ser repassada à tarifa.`}>
+        <Bloco titulo="Contratação" w={1} dica={meta != null ? `Meta estabelecida pelo Conselho de Administração: ${nf(meta, 1)}%` : undefined}>
           <Chart xml={chGauge(S.riscos.contr, inf, lim)} />
           {S.riscos.pb != null ? <Text style={[st.p, { fontSize: 13.5, textAlign: 'center' }]}>Parcela B + perdas: <Text style={[{ fontWeight: '700' }, tone(S.riscos.pb)]}>{mm(S.riscos.pb)}</Text> vs orçamento{S.riscos.pbPeriodo ? ` (${S.riscos.pbPeriodo})` : ''}</Text> : null}
         </Bloco>

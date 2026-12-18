@@ -164,6 +164,8 @@ export function faixaContr(v: number | null, inf = 100, sup = 105): 'abaixo' | '
 }
 
 /* ---------- textos automáticos ---------- */
+/** Meta de contratação do ano (%): a contratação do V0 aprovado, definida pelo Conselho de Administração. */
+export const metaContr = (S: ReportState): N => (S.v0 && S.v0.ano === S.cfg.ano ? S.v0.state.riscos.contr : null);
 /** Mercado do ano e do seguinte em relação ao V0 do ano de referência (desvio em fração; null sem V0 ou sem valor) e os valores orçados no V0. */
 export function mercVsV0(S: PrevSnap & { v0?: V0Snap | null }) {
   const V = S.v0 && S.v0.ano === S.cfg.ano ? S.v0.state.merc : null;
