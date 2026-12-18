@@ -34,9 +34,9 @@ export function Resumo({ S }: { S: ReportState }) {
     <Card style={{ overflow: 'hidden' }}>
       <Text style={[st.muted, { padding: 16, paddingBottom: 8, fontWeight: '600', fontSize: 13 }]}>Resumo da semana</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        <KpiRow l={`Desvio de receita ${Y}`} v={K.totOrc ? mm(K.desv) : '–'} vt={K.totOrc ? K.desv : null} d={K.totOrc ? <Pill v={K.desvPct}>{pcs(K.desvPct)} · assertividade {pc(K.acc)}</Pill> : null} />
-        <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} d={M.ano != null ? <Pill v={M.ano}>{M.txtAno}</Pill> : null} />
-        <KpiRow l={`Contratação ${Y}`} v={S.riscos.contr == null ? '–' : nf(S.riscos.contr, 1) + '%'} d={<Text style={[st.muted, { fontSize: 12.5 }]}>faixa {nf(S.riscos.limInf ?? 100, 0)}–{nf(S.riscos.limite ?? 105, 0)}%</Text>} />
+        {K.totOrc ? <KpiRow l={`Desvio de receita ${Y}`} v={mm(K.desv)} vt={K.desv} d={<Pill v={K.desvPct}>{pcs(K.desvPct)} · assertividade {pc(K.acc)}</Pill>} /> : null}
+        {S.merc.ano != null ? <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} d={M.ano != null ? <Pill v={M.ano}>{M.txtAno}</Pill> : null} /> : null}
+        {S.riscos.contr != null ? <KpiRow l={`Contratação ${Y}`} v={nf(S.riscos.contr, 1) + '%'} d={<Text style={[st.muted, { fontSize: 12.5 }]}>faixa {nf(S.riscos.limInf ?? 100, 0)}–{nf(S.riscos.limite ?? 105, 0)}%</Text>} /> : null}
         {S.prev ? <KpiRow l="Mudanças desde o anterior" v={String(mud)} d={<Text style={[st.muted, { fontSize: 12.5 }]}>{`indicadores · receita até ${MS[S.cfg.ref - 1].toLowerCase()}`}</Text>} /> : null}
       </View>
     </Card>

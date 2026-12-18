@@ -21,7 +21,7 @@ import { v0AprovadoDe } from '@/lib/v0store';
 const SECS: { id: SecId; t: string; d: string }[] = [
   { id: 'cabecalho', t: 'Cabeçalho', d: 'Número, datas e título do relatório.' },
   { id: 'mudou', t: 'O que mudou', d: 'As tabelas são montadas sozinhas, comparando com o report anterior e com o V0 do ano. Escreva 2 ou 3 bullets de leitura.' },
-  { id: 'premissas', t: 'Premissas vigentes', d: 'Painel fixo. Premissa alterada fica destacada e vai para a seção 1.' },
+  { id: 'premissas', t: 'Premissas vigentes', d: 'Premissa alterada fica destacada e vai para a seção 1. Premissa sem valor não aparece no relatório.' },
   { id: 'realizado', t: 'Realizado x projetado', d: 'Carga acumulada no ano, último mês faturado e receita tarifária mês a mês.' },
   { id: 'clima', t: '4.1 Clima', d: 'Sensação térmica, ranking, previsão para os próximos meses e efeito estimado.' },
   { id: 'economia', t: '4.2 Economia', d: 'Focus, produção industrial, varejo e serviços: data da divulgação e efeito na projeção.' },
