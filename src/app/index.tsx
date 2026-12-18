@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
 import { compararV0, nomeV0 } from '@/lib/v0';
-import { chClima, chDev, chDonut, chGauge, chSpark } from '@/lib/charts';
+import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
 import { Tag } from '@/components/Meta';
@@ -310,6 +310,21 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           <Chart xml={chClima(S, tam)} />
           <Text style={[st.muted, { fontSize: 12.5, lineHeight: 18 }]}>Cada ponto é a sensação térmica média do mês, em °C. O número ao lado é o ranking: compara o mês com o mesmo mês dos {S.clima.n} anos do histórico ({S.clima.ini}–{Y}), da maior para a menor sensação térmica. Exemplo: em março, 1ª é o março mais quente dos {S.clima.n} anos; {S.clima.n}ª, o mais ameno.</Text>
           <TabelaClima S={S} narrow={width < 760} />
+        </Bloco>
+      </Grade>
+
+      <Grade>
+        <Bloco titulo="Realizado x projetado" w={3} dica={`Carga diária acumulada no mês até ${fmtD(S.cfg.data)} e o último mês faturado, contra a projeção do cenário oficial.`}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 32, rowGap: 12 }}>
+            <View style={{ flexBasis: 280, flexGrow: 1, maxWidth: 560, gap: 6 }}>
+              <Text style={[st.muted, { fontSize: 12 }]}>Carga do mês (MWh) · <Text style={[{ fontWeight: '700' }, tone(K.cargaDesv)]}>{K.cargaDesv == null ? '–' : pcs(K.cargaDesv)}</Text></Text>
+              <Chart xml={chPar([{ l: 'Projetada', v: S.carga.proj, cor: '#9fb3c8' }, { l: 'Realizada', v: S.carga.real, cor: '#24476b' }], v => nf(v, 0))} />
+            </View>
+            <View style={{ flexBasis: 280, flexGrow: 1, maxWidth: 560, gap: 6 }}>
+              <Text style={[st.muted, { fontSize: 12 }]}>Faturado {S.fat.mes} ({S.cfg.un}) · <Text style={[{ fontWeight: '700' }, tone(K.fatDesv)]}>{K.fatDesv == null ? '–' : pcs(K.fatDesv)}</Text>{S.fat.diasReal != null ? ` · ${nf(S.fat.diasReal, 1)} dias faturados` : ''}</Text>
+              <Chart xml={chPar([{ l: 'Projetado', v: S.fat.proj, cor: '#f6c98a' }, { l: 'Realizado', v: S.fat.real, cor: '#e58a35' }], v => nf(v, 0))} />
+            </View>
+          </View>
         </Bloco>
       </Grade>
 
