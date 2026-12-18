@@ -166,7 +166,7 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   const ce = tabela('Cenários', false);
   if (ce.length) S.cenarios = ce.slice(0, 12).map(l => ({ nome: texto(l[0]), dataBase: texto(l[1] ?? null), gwh: numero(l[2] ?? null), vari: numero(l[3] ?? null) }));
   const pr = tabela('Premissas');
-  if (pr.length) S.premissas = pr.slice(0, 30).map((l, i) => {
+  if (aba('Premissas', false)) S.premissas = pr.slice(0, 30).map((l, i) => {
     const nome = texto(l[0]), padrao = PREMISSAS_PADRAO.find(([, n]) => semAcento(n) === semAcento(nome));
     return { id: padrao ? padrao[0] : `p${i}-${semAcento(nome).replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`, nome, valor: texto(l[1] ?? null), fonte: texto(l[2] ?? null), alterada: sna(l[3] ?? null) };
   });
