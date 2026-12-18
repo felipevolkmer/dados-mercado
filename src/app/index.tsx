@@ -5,9 +5,9 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
-import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
+import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
 import { compararV0, nomeV0 } from '@/lib/v0';
-import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
+import { chClima, chDev, chDonut, chGauge, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
 import { Tag } from '@/components/Meta';
@@ -100,7 +100,6 @@ const Num = ({ l, v, sub, vt, big }: { l: string; v: string; sub?: React.ReactNo
     {sub ? <Text style={[st.muted, { fontSize: 12 }]}>{sub}</Text> : null}
   </View>
 );
-const Var = ({ v, d = 1, suf = '%' }: { v: number | null; d?: number; suf?: string }) => (v == null ? null : <Text style={[{ fontFamily: font, fontWeight: '700', fontSize: 12 }, tone(v)]}>{v > 0 ? '▲ ' : v < 0 ? '▼ ' : ''}{sg(v)}{nf(Math.abs(v), d)}{suf}</Text>);
 
 /* ---------- ícones e economia ---------- */
 type TipoIcone = 'fabrica' | 'pib' | 'juros' | 'precos' | 'cambio' | 'varejo' | 'servicos' | 'grafico' | 'sol' | 'raio' | 'bateria' | 'fatura';
@@ -194,8 +193,39 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
   );
 }
 
+/** A mesma tabela da seção 4.1 do relatório; no celular, cada mês vira um bloco. */
+function TabelaClima({ S, narrow }: { S: ReportState; narrow: boolean }) {
+  const cols = ['Sensação térmica vs média', `Ranking (${S.clima.n} anos)`, 'Efeito no mercado'], meses = S.clima.meses.filter(m => m.mes.trim());
+  if (!meses.length) return null;
+  const cel = { fontFamily: font, fontSize: 13, color: c.ink }, cab = { fontFamily: font, fontSize: 12.5, fontWeight: '600' as const, color: '#fff' };
+  return (
+    <View style={{ marginTop: 4 }}>
+      {!narrow ? (
+        <View style={{ flexDirection: 'row', gap: 12, backgroundColor: c.navy, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 10 }}>
+          <Text style={[cab, { flex: 1.1 }]}>Mês</Text>{cols.map((l, i) => <Text key={l} style={[cab, { flex: i === 2 ? 2 : 1.2 }]}>{l}</Text>)}
+        </View>
+      ) : null}
+      {meses.map((m, k) => {
+        const v = [m.sensacao, m.ranking, m.efeito];
+        return narrow ? (
+          <View key={k} style={{ paddingVertical: 8, gap: 2, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+            <Text style={[cel, { fontSize: 13.5, fontWeight: '700' }]}>{m.mes}</Text>
+            {v.map((x, i) => (x.trim() ? <Text key={i} style={cel}><Text style={{ color: c.mute }}>{cols[i]}: </Text>{x}</Text> : null))}
+          </View>
+        ) : (
+          <View key={k} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+            <Text style={[cel, { flex: 1.1, fontWeight: '600' }]}>{m.mes}</Text>{v.map((x, i) => <Text key={i} style={[cel, { flex: i === 2 ? 2 : 1.2 }]}>{x.trim() || '–'}</Text>)}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
-  const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+  const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), meta = metaContr(S), varProx = S.merc.prox != null && S.merc.ano ? S.merc.prox / S.merc.ano - 1 : null, mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+  // Receita e clima, um embaixo do outro: mesma largura e meses alinhados (no celular, proporção mais alta para o texto ficar legível).
+  const { width } = useWindowDimensions(), tam = width < 760 ? { W: 720, H: 330 } : { W: 1000, H: 300 };
   const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
   const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
   const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
@@ -204,12 +234,21 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
     <>
       <Grade>
         <Bloco titulo="Indicadores da semana" w={1}>
-          {(['mercado', 'receita'] as const).map(k => (
-            <View key={k} style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
-              <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>{k === 'mercado' ? `Mercado ${Y}` : `Receita tarifária ${Y}`}</Text>
-              <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{t[k]}</Text>
-            </View>
-          ))}
+          <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4', gap: 2 }}>
+            <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Mercado {Y}</Text>
+            <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${S.cfg.un}`}</Text>
+            {M.orcAno != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Orçado ({M.nome}): <Text style={{ color: c.ink, fontWeight: '600' }}>{nf(M.orcAno, 0)} {S.cfg.un}</Text></Text> : null}
+            {M.ano != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Desvio: <Text style={[{ fontWeight: '700' }, tone(M.ano)]}>{pcs(M.ano)}</Text></Text> : null}
+          </View>
+          <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4', gap: 2 }}>
+            <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Mercado {Y + 1}</Text>
+            <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{S.merc.prox == null ? '–' : `${nf(S.merc.prox, 0)} ${S.cfg.un}`}</Text>
+            {varProx != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Em relação ao mercado {Y}: <Text style={[{ fontWeight: '700' }, tone(varProx)]}>{pcs(varProx)}</Text></Text> : null}
+          </View>
+          <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+            <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Receita tarifária {Y}</Text>
+            <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{t.receita}</Text>
+          </View>
         </Bloco>
         <Bloco titulo="O que mudou nesta semana" w={1} extra={S.prev ? <Text style={[st.muted, { fontSize: 12 }]}>vs {fmtD(S.prev.cfg.data)}</Text> : null}
           dica={S.prev ? 'Indicadores que mudaram desde o report anterior. O resto segue sem alteração.' : 'Leitura da semana feita pela equipe.'}>
@@ -222,7 +261,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           ))}
           {mud.length > 6 ? <Text style={[st.muted, { fontSize: 12 }]}>+ {mud.length - 6} no relatório completo</Text> : null}
         </Bloco>
-        <Bloco titulo="Contratação" w={1} dica={`Energia contratada sobre a carga de ${Y}. O Decreto 5.163/2004 exige contratação entre ${nf(inf, 0)}% e ${nf(lim, 0)}%: abaixo, há exposição ao mercado de curto prazo e penalidade; acima, a sobrecontratação pode não ser repassada à tarifa.`}>
+        <Bloco titulo="Contratação" w={1} dica={meta != null ? `Meta estabelecida pelo Conselho de Administração: ${nf(meta, 1)}%` : undefined}>
           <Chart xml={chGauge(S.riscos.contr, inf, lim)} />
           {S.riscos.pb != null ? <Text style={[st.p, { fontSize: 13.5, textAlign: 'center' }]}>Parcela B + perdas: <Text style={[{ fontWeight: '700' }, tone(S.riscos.pb)]}>{mm(S.riscos.pb)}</Text> vs orçamento{S.riscos.pbPeriodo ? ` (${S.riscos.pbPeriodo})` : ''}</Text> : null}
         </Bloco>
@@ -235,7 +274,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
             {!dv0.length ? <Text style={st.muted}>Nenhum item preenchido nos dois lados para comparar.</Text> : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
                 {dv0.map(l => (
-                  <View key={l.id} style={{ flexBasis: 360, flexGrow: 1, flexDirection: 'row', gap: 8, alignItems: 'baseline', paddingVertical: 6, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+                  <View key={l.id} style={{ flexBasis: 360, flexGrow: 1, maxWidth: '100%', flexDirection: 'row', gap: 8, alignItems: 'baseline', paddingVertical: 6, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
                     <Text numberOfLines={2} style={{ flex: 1, fontFamily: font, fontSize: 13, color: c.ink }}>{l.nome}<Text style={{ color: c.mute }}>{'  '}{l.v0} → {l.atual}</Text></Text>
                     <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '700', color: l.tom === 'bom' ? c.pos : l.tom === 'ruim' ? c.neg : '#b7791f' }}>{l.delta}</Text>
                   </View>
@@ -247,48 +286,30 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
       ) : null}
 
       <Grade>
-        <Bloco titulo="Receita tarifária" w={2} dica={`Desvio de cada mês entre o realizado e o orçamento aprovado (R$ mi). O desvio do ano soma o realizado até ${MS[S.cfg.ref - 1].toLowerCase()} e a projeção dos meses seguintes.`}>
+        <Bloco titulo="Receita tarifária" w={3} dica={`Desvio de cada mês entre o realizado e o orçamento aprovado (R$ mi). O desvio do ano soma o realizado até ${MS[S.cfg.ref - 1].toLowerCase()} e a projeção dos meses seguintes.`}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
             <Num l={`Desvio projetado ${Y}`} v={K.totOrc ? mm(K.desv) : '–'} vt={K.totOrc ? K.desv : null} sub={K.totOrc ? `${pcs(K.desvPct)} do orçamento` : undefined} big />
             <Num l="Assertividade" v={K.totOrc ? pc(K.acc) : '–'} sub={K.totOrc ? `orçado R$ ${nf(K.totOrc / 1000, 3)} bi` : undefined} big />
             <Num l={`Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}`} v={K.orcYtd ? mm(K.ytd) : '–'} vt={K.orcYtd ? K.ytd : null} sub="vs orçamento no período" big />
           </View>
-          <Chart xml={chDev(S)} />
-        </Bloco>
-        <Bloco titulo="Mercado de energia" w={1} dica={`Cenário oficial de mercado faturado${S.merc.aprovado ? ` (${S.merc.aprovado})` : ''}. ${M.ano != null || M.prox != null ? ` Variação em relação ao ${M.nome}.` : ''}`}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            <Num l={`${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} sub={M.ano != null ? <><Var v={M.ano * 100} /> vs {M.nome}</> : undefined} big />
-            <Num l={`${Y + 1} · ${S.cfg.un}`} v={nf(S.merc.prox, 0)} sub={M.prox != null ? <><Var v={M.prox * 100} /> vs {M.nome}</> : undefined} big />
-          </View>
-          {S.cenarios.some(x => x.gwh != null) ? (
-            <View style={{ gap: 2 }}>
-              <Text style={[st.muted, { fontSize: 12, marginTop: 4 }]}>Revisões do cenário de {Y} (variação vs {Y - 1})</Text>
-              {S.cenarios.filter(x => x.gwh != null).map((x, i) => (
-                <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
-                  <Text style={{ fontFamily: font, fontSize: 13, color: c.ink }}>{x.nome} <Text style={{ color: c.mute }}>{x.dataBase}</Text></Text>
-                  <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink }}>{nf(x.gwh, 0)} <Var v={x.vari} /></Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
+          <Chart xml={chDev(S, tam)} />
         </Bloco>
       </Grade>
 
       <Grade>
-        <Bloco titulo="Realizado x projetado" w={1} dica={`Carga diária acumulada no mês até ${fmtD(S.cfg.dataBase)} e o último mês faturado, contra a projeção do cenário oficial.`}>
-          <Text style={[st.muted, { fontSize: 12 }]}>Carga do mês (MWh) · <Text style={[{ fontWeight: '700' }, tone(K.cargaDesv)]}>{K.cargaDesv == null ? '–' : pcs(K.cargaDesv)}</Text></Text>
-          <Chart xml={chPar([{ l: 'Projetada', v: S.carga.proj, cor: '#9fb3c8' }, { l: 'Realizada', v: S.carga.real, cor: '#24476b' }], v => nf(v, 0))} />
-          <Text style={[st.muted, { fontSize: 12 }]}>Faturado {S.fat.mes} ({S.cfg.un}) · <Text style={[{ fontWeight: '700' }, tone(K.fatDesv)]}>{K.fatDesv == null ? '–' : pcs(K.fatDesv)}</Text>{S.fat.diasReal != null ? ` · ${nf(S.fat.diasReal, 1)} dias faturados` : ''}</Text>
-          <Chart xml={chPar([{ l: 'Projetado', v: S.fat.proj, cor: '#f6c98a' }, { l: 'Realizado', v: S.fat.real, cor: '#e58a35' }], v => nf(v, 0))} />
-        </Bloco>
-        <Bloco titulo="Clima" w={2} dica={`Sensação térmica média em SC: histórico, ano anterior e ${Y}. Os números são a posição de cada mês no ranking de ${S.clima.n} anos (1ª = mais quente).`}>
-          {S.clima.prevTexto ? (
-            <View style={{ backgroundColor: '#f3f6fa', borderRadius: 8, padding: 10, gap: 2 }}>
-              <Text style={{ fontFamily: font, fontSize: 12, fontWeight: '700', color: c.navy }}>Previsão {S.clima.prevPeriodo}{S.clima.prevFonte ? ` · ${S.clima.prevFonte}` : ''}</Text>
-              <Text style={[st.p, { fontSize: 13.5 }]}>{S.clima.prevTexto}{S.clima.prevEfeito != null ? <Text style={[{ fontWeight: '700' }, tone(S.clima.prevEfeito)]}>  Efeito estimado: {sg(S.clima.prevEfeito)}{nf(Math.abs(S.clima.prevEfeito), 0)} GWh</Text> : null}</Text>
-            </View>
-          ) : null}
-          <Chart xml={chClima(S)} />
+        <Bloco titulo="Clima" w={3}>
+          <Text style={{ fontFamily: font, fontSize: 13.5, fontWeight: '600', color: c.navy }}>Sensação térmica média – Santa Catarina</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4 }}>
+            {([['Média histórica', '#9a9a9a', true, S.clima.hist], [String(Y), '#e02424', false, S.clima.atu]] as const).filter(x => x[3].some(v => v != null)).map(([l, cor, dash]) => (
+              <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <View style={{ width: 24, borderTopWidth: 3, borderColor: cor, borderStyle: dash ? 'dashed' : 'solid' }} />
+                <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink }}>{l}</Text>
+              </View>
+            ))}
+          </View>
+          <Chart xml={chClima(S, tam)} />
+          <Text style={[st.muted, { fontSize: 12.5, lineHeight: 18 }]}>Cada ponto é a sensação térmica média do mês, em °C. O número ao lado é o ranking: compara o mês com o mesmo mês dos {S.clima.n} anos do histórico ({S.clima.ini}–{Y}), da maior para a menor sensação térmica. Exemplo: em março, 1ª é o março mais quente dos {S.clima.n} anos; {S.clima.n}ª, o mais ameno.</Text>
+          <TabelaClima S={S} narrow={width < 760} />
         </Bloco>
       </Grade>
 
