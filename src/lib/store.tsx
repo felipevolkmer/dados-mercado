@@ -296,9 +296,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return d.exists() ? cleanState(d.data().state) : emptyState();
   };
 
+  /** Liga um report não enviado ao V0 aprovado do ano de referência (desvios e receita orçada). */
+  const comV0 = async (st: ReportState) => {
+    let v = null;
+    try { const d = await getDoc(doc(db, 'v0', String(st.cfg.ano))); v = d.exists() ? cleanV0Snap(d.data().aprovado) : null; } catch {}
+    return v0Desatualizado(st, v) ? { st: aplicarV0(st, v), mudou: true } : { st, mudou: false };
+  };
+
   const estadoDe = useCallback(async (r: Relatorio): Promise<ReportState> => {
     if (r.origem !== 'relatorio') return cleanState(r.state);
-    return comNome(await versaoState(r.id, r.versaoAtual), r);
+    const st = comNome(await versaoState(r.id, r.versaoAtual), r);
+    // Enviado fica como foi aprovado; os demais usam sempre o V0 aprovado mais recente.
+    return r.status === 'enviado' ? st : (await comV0(st)).st;
   }, []);
 
   /** Abre um relatório. Se houver edição minha em andamento nele, retoma de onde parei. */
@@ -336,10 +345,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!st) st = await versaoState(r, mt.versaoAtual);
     st = comNome(st, mt);
     if (permissoes(perfilRef.current).editar(mt)) {
-      // Liga o relatório ao V0 aprovado do ano de referência (desvios automáticos e receita orçada).
-      let v = null;
-      try { const d = await getDoc(doc(db, 'v0', String(st.cfg.ano))); v = d.exists() ? cleanV0Snap(d.data().aprovado) : null; } catch {}
-      if (v0Desatualizado(st, v)) { st = aplicarV0(st, v); alt = true; }
+      const x = await comV0(st);
+      if (x.mudou) { st = x.st; alt = true; }
     }
     definir(r, st, b, alt);
     setMesclada(info);
