@@ -24,11 +24,10 @@ const SECS: { id: SecId; t: string; d: string }[] = [
   { id: 'premissas', t: 'Premissas vigentes', d: 'Painel fixo. Premissa alterada fica destacada e vai para a seção 1.' },
   { id: 'realizado', t: 'Realizado x projetado', d: 'Carga acumulada no ano, último mês faturado e receita tarifária mês a mês.' },
   { id: 'clima', t: '4.1 Clima', d: 'Sensação térmica, ranking, previsão para os próximos meses e efeito estimado.' },
-  { id: 'economia', t: '4.2 Economia', d: 'Focus, produção industrial, varejo e serviços: data da divulgação e se mexe na projeção.' },
+  { id: 'economia', t: '4.2 Economia', d: 'Focus, produção industrial, varejo e serviços: data da divulgação e efeito na projeção.' },
   { id: 'gd', t: '4.3 Geração distribuída', d: 'Potência instalada, energia compensada, saldo de créditos e regulatório.' },
   { id: 'acl', t: '4.4 Mercado livre', d: 'Participação do ACL e migrações do mês.' },
-  { id: 'riscos', t: 'Impactos e riscos', d: 'Contratação contra o limite, Parcela B + perdas e alertas.' },
-  { id: 'marcos', t: 'Próximos marcos', d: 'Dados que saem na semana seguinte e a próxima revisão de cenário.' },
+  { id: 'riscos', t: 'Contratação e Parcela B', d: 'Contratação contra o limite e Parcela B + perdas.' },
   { id: 'nota', t: 'Nota e assinatura', d: 'Nota metodológica fixa e assinatura.' },
 ];
 
@@ -115,8 +114,7 @@ export default function Dados() {
           {sec.id === 'economia' && <Economia S={S} set={set} update={update} />}
           {sec.id === 'gd' && <Gd S={S} set={set} />}
           {sec.id === 'acl' && <Acl S={S} set={set} />}
-          {sec.id === 'riscos' && <Riscos S={S} set={set} update={update} />}
-          {sec.id === 'marcos' && <Marcos S={S} set={set} update={update} />}
+          {sec.id === 'riscos' && <Riscos S={S} set={set} />}
           {sec.id === 'nota' && (
             <Card style={{ padding: 16, gap: 14 }}>
               <Field box={COL} label="Nota metodológica (fixa, repete em todo report)" value={S.nota} onChange={v => set('nota', v)} multiline />
@@ -159,7 +157,7 @@ function mudouSec(S: ReportState): Record<SecId, boolean> {
     realizado: d(x => [x.carga, x.fat, x.rec, x.cfg.ref]),
     clima: d(x => [x.clima.meses, x.clima.atu, x.clima.atuR, x.clima.hist, x.clima.prevPeriodo, x.clima.prevTexto, x.clima.prevEfeito, x.clima.prevFonte]),
     economia: d(x => x.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito])),
-    gd: d(x => x.gd), acl: d(x => x.acl), riscos: d(x => x.riscos), marcos: d(x => x.marcos), nota: d(x => [x.nota, x.assin]),
+    gd: d(x => x.gd), acl: d(x => x.acl), riscos: d(x => ({ ...x.riscos, alertas: null })), nota: d(x => [x.nota, x.assin]),
   };
 }
 
@@ -504,10 +502,6 @@ function Economia({ S, set, update }: { S: ReportState; set: SetFn; update: UpdF
               </>
             )}
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <Text style={st.lbl}>Mexe na projeção?</Text>
-            <Opcoes value={e.mexe} options={[{ v: '' as SNA, l: '–' }, { v: 'sim' as SNA, l: 'Sim' }, { v: 'nao' as SNA, l: 'Não' }]} onChange={v => set(`eco.${i}.mexe`, v)} />
-          </View>
         </View>
       ))}
       <Btn small label="+ Indicador" onPress={() => update(d => { d.eco.push({ nome: '', sc: '', br: '', divulgacao: '', efeito: '', mexe: '' }); })} style={{ alignSelf: 'flex-start' }} />
@@ -526,9 +520,9 @@ function Gd({ S, set }: { S: ReportState; set: SetFn }) {
         <NumField label="Compensada projetada (GWh)" value={S.gd.compProj} onChange={v => set('gd.compProj', v)} />
         <NumField label="Saldo de créditos (MWh)" value={S.gd.saldo} d={0} onChange={v => set('gd.saldo', v)} />
         <NumField label="Tarifa B1 (R$/kWh)" value={S.gd.tarifa} d={5} onChange={v => set('gd.tarifa', v)} />
-        <NumField label="Efeito no faturado (GWh)" value={S.gd.efeito} onChange={v => set('gd.efeito', v)} />
       </View>
       {K.saldoRs != null ? <Text style={st.muted}>Saldo de créditos ≈ <Text style={{ color: c.ink, fontWeight: '600' }}>R$ {nf(K.saldoRs, 0)} mi</Text> à tarifa B1 vigente (calculado).</Text> : null}
+      {K.efeitoPot != null ? <Text style={st.muted}>Efeito potencial sobre o mercado anual: <Text style={{ color: c.ink, fontWeight: '600' }}>{pcs(K.efeitoPot, 2)}</Text> (calculado): quanto o mercado {S.cfg.ano} diminuiria se todos os créditos fossem consumidos.</Text> : null}
       <Field box={COL} label="Regulatório (novidades, decisões da ANEEL)" value={S.gd.reg} onChange={v => set('gd.reg', v)} multiline />
     </Card>
   );
@@ -548,7 +542,7 @@ function Acl({ S, set }: { S: ReportState; set: SetFn }) {
   );
 }
 
-function Riscos({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
+function Riscos({ S, set }: { S: ReportState; set: SetFn }) {
   const fx = faixaContr(S.riscos.contr, S.riscos.limInf ?? 100, S.riscos.limite ?? 105);
   return (
     <>
@@ -564,36 +558,6 @@ function Riscos({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn 
           <Field label="Período (ex.: jan–out/26)" value={S.riscos.pbPeriodo} onChange={v => set('riscos.pbPeriodo', v)} />
         </View>
       </Card>
-      <Card style={{ padding: 16, gap: 10 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Alertas</Text>
-        <Text style={[st.muted, { fontSize: 13 }]}>Marque quando o vetor puder exigir revisão de cenário: o alerta sai em destaque.</Text>
-        {S.riscos.alertas.map((a, i) => (
-          <View key={i} style={{ gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: a.revisao ? '#efb5b0' : c.line }}>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-              <View style={{ flex: 1 }}><Field box={COL} label={`Alerta ${i + 1}`} value={a.texto} onChange={v => set(`riscos.alertas.${i}.texto`, v)} multiline /></View>
-              <Remover onPress={() => update(d => { d.riscos.alertas.splice(i, 1); })} />
-            </View>
-            <Opcoes value={a.revisao ? 's' : 'n'} options={[{ v: 'n', l: 'Informativo' }, { v: 's', l: '⚠ Pode exigir revisão de cenário', cor: ['#b3261e', '#fbe4e2'] }]} onChange={v => set(`riscos.alertas.${i}.revisao`, v === 's')} />
-          </View>
-        ))}
-        <Btn small label="+ Alerta" onPress={() => update(d => { d.riscos.alertas.push({ texto: '', revisao: false }); })} style={{ alignSelf: 'flex-start' }} />
-      </Card>
     </>
-  );
-}
-
-function Marcos({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
-  return (
-    <Card style={{ padding: 16, gap: 10 }}>
-      {S.marcos.map((m, i) => (
-        <View key={i} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end', paddingBottom: 8, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
-          <DateField label="Data" value={/^\d{4}-\d{2}-\d{2}$/.test(m.data) ? m.data : ''} onChange={v => set(`marcos.${i}.data`, v)} style={{ flexBasis: 140, flexGrow: 0 }} />
-          <Field label="Evento" value={m.evento} onChange={v => set(`marcos.${i}.evento`, v)} />
-          <Field label="Relevância" value={m.relevancia} onChange={v => set(`marcos.${i}.relevancia`, v)} box={{ flexBasis: 160 }} />
-          <Remover onPress={() => update(d => { d.marcos.splice(i, 1); })} />
-        </View>
-      ))}
-      <Btn small label="+ Marco" onPress={() => update(d => { d.marcos.push({ data: '', evento: '', relevancia: '' }); })} style={{ alignSelf: 'flex-start' }} />
-    </Card>
   );
 }

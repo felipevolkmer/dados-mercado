@@ -6,12 +6,11 @@ import Svg, { Path } from 'react-native-svg';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, periodoRealizado, sg } from '@/lib/model';
-import { compararV0, nomeV0 } from '@/lib/v0';
+import { LinhaV0, compararV0 } from '@/lib/v0';
 import { textoFocus } from '@/lib/focus';
-import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
+import { chClima, chDev, chDonut, chGauge, chPar } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
-import { Tag } from '@/components/Meta';
 import { Avisos } from '@/components/ListaRelatorios';
 
 export default function Painel() {
@@ -72,7 +71,7 @@ export default function Painel() {
             <Text style={st.p}>{pode.criar ? 'O primeiro report semanal é aberto automaticamente na segunda-feira. Depois de aprovado, os números aparecem aqui.' : 'Assim que o primeiro report for aprovado e enviado, os números aparecem aqui.'}</Text>
           </Bloco>
         ) : !pronto ? <View style={{ backgroundColor: c.surf, borderRadius: 12, padding: 40 }}><Spinner /></View> : (
-          <Indicadores S={pronto} r={atual} enviados={enviados} />
+          <Indicadores S={pronto} />
         )}
 
       </View>
@@ -103,11 +102,12 @@ const Num = ({ l, v, sub, vt, big }: { l: string; v: string; sub?: React.ReactNo
 );
 
 /* ---------- ícones e economia ---------- */
-type TipoIcone = 'fabrica' | 'pib' | 'juros' | 'precos' | 'cambio' | 'varejo' | 'servicos' | 'grafico' | 'sol' | 'raio' | 'bateria' | 'fatura';
+type TipoIcone = 'fabrica' | 'pib' | 'juros' | 'precos' | 'cambio' | 'varejo' | 'servicos' | 'grafico' | 'sol' | 'raio' | 'bateria' | 'fatura' | 'contrato';
 const ICONE_COR: Record<TipoIcone, [string, string]> = {
   fabrica: ['#24476b', '#e6edf5'], pib: ['#0e7f6e', '#e3f3f0'], juros: ['#8a4fbf', '#f1e9f8'], precos: ['#c2413f', '#f8e6e5'],
   cambio: ['#b7791f', '#fbf1e1'], varejo: ['#d0621f', '#fcebe0'], servicos: ['#3a6ea5', '#e6eef7'], grafico: ['#5d6b78', '#eef1f4'],
   sol: ['#d39b00', '#fdf3d6'], raio: ['#e58a35', '#fcebe0'], bateria: ['#0e7f6e', '#e3f3f0'], fatura: ['#24476b', '#e6edf5'],
+  contrato: ['#8a4fbf', '#f1e9f8'],
 };
 const ICONE_PATH: Record<TipoIcone, string> = {
   fabrica: 'M3 21V10l6 4V10l6 4V5h3v16H3zm4-3h2v-2H7v2zm4 0h2v-2h-2v2zm4 0h2v-2h-2v2z',
@@ -122,6 +122,7 @@ const ICONE_PATH: Record<TipoIcone, string> = {
   raio: 'M13 2L4 14h6l-1 8 9-12h-6z',
   bateria: 'M7 4h3V2h4v2h3v18H7zm2 9h6v7H9z',
   fatura: 'M6 2h12v20l-3-2-3 2-3-2-3 2zm3 5v1.6h6V7zm0 4v1.6h6V11zm0 4v1.6h4V15z',
+  contrato: 'M5 2h10l4 4v16H5zm3 7v1.6h8V9zm0 4v1.6h8V13zm0 4v1.6h5V17z',
 };
 function Icone({ tipo, size = 40 }: { tipo: TipoIcone; size?: number }) {
   const [fg, bg] = ICONE_COR[tipo];
@@ -164,7 +165,6 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Icone tipo={tipo} size={36} />
                     <Text numberOfLines={2} style={{ flex: 1, fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink, lineHeight: 17 }}>{e.nome}</Text>
-                    {e.mexe === 'sim' ? <Tag fg="#fff" bg="#f2a516">mexe</Tag> : null}
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
                     <View>
@@ -223,14 +223,43 @@ function TabelaClima({ S, narrow }: { S: ReportState; narrow: boolean }) {
   );
 }
 
-function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
+/** Comentário escrito na aba Dados: o mesmo texto que sai no relatório. Vazio não aparece. */
+const Comentario = ({ texto }: { texto: string }) => (texto.trim() ? <Text style={[st.p, { fontSize: 13.5, lineHeight: 20, backgroundColor: '#f3f6fa', borderRadius: 8, padding: 10 }]}>{texto.trim()}</Text> : null);
+
+/** Um cartão por indicador: valor atual em destaque, o orçado e o desvio. Premissas em texto vão em linha abaixo. */
+const iconeOrc = (id: string): TipoIcone => (/^merc/.test(id) ? 'grafico' : /^(rec|pb)/.test(id) ? 'fatura' : id === 'gd-comp' ? 'raio' : id === 'gd-saldo' ? 'bateria'
+  : /^gd/.test(id) ? 'sol' : /^acl/.test(id) ? 'cambio' : id === 'contr' ? 'contrato' : 'grafico');
+function CartoesOrcamento({ linhas }: { linhas: LinhaV0[] }) {
+  const num = linhas.filter(l => l.delta !== 'alterada'), txt = linhas.filter(l => l.delta === 'alterada');
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {num.map(l => {
+          const [cor, fundo] = l.tom === 'bom' ? [c.pos, '#e3f3f0'] : l.tom === 'ruim' ? [c.neg, '#f8e6e5'] : [c.mute, '#eef1f4'];
+          return (
+            <View key={l.id} style={{ flexBasis: 250, flexGrow: 1, maxWidth: '100%', padding: 14, gap: 10, borderRadius: 14, borderWidth: 1, borderColor: c.line, backgroundColor: '#fff' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Icone tipo={l.id.startsWith('eco') ? tipoEco(l.nome) : iconeOrc(l.id)} size={36} />
+                <Text numberOfLines={2} style={{ flex: 1, fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink, lineHeight: 17 }}>{l.nome}</Text>
+              </View>
+              <View style={{ gap: 2 }}>
+                <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '800', color: c.navy, fontVariant: ['tabular-nums'] }}>{l.atual}</Text>
+                <Text style={[st.muted, { fontSize: 12.5 }]}>Orçado: {l.v0}</Text>
+              </View>
+              <Text style={{ alignSelf: 'flex-start', fontFamily: font, fontSize: 12.5, fontWeight: '700', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 99, overflow: 'hidden', color: cor, backgroundColor: fundo }}>{l.delta === 'igual' ? 'igual ao orçado' : l.delta}</Text>
+            </View>
+          );
+        })}
+      </View>
+      {txt.map(l => <Text key={l.id} style={[st.p, { fontSize: 13 }]}><Text style={{ fontWeight: '700' }}>{l.nome}:</Text> {l.atual} <Text style={{ color: c.mute }}>(orçado: {l.v0})</Text></Text>)}
+    </View>
+  );
+}
+
+function Indicadores({ S }: { S: ReportState }) {
   const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), meta = metaContr(S), varProx = S.merc.prox != null && S.merc.ano ? S.merc.prox / S.merc.ano - 1 : null, mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   // Receita e clima, um embaixo do outro: mesma largura e meses alinhados (no celular, proporção mais alta para o texto ficar legível).
   const { width } = useWindowDimensions(), tam = width < 760 ? { W: 720, H: 330 } : { W: 1000, H: 300 };
-  const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
-  const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
-  const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
-  const alertas = S.riscos.alertas.filter(a => a.texto.trim());
   return (
     <>
       <Grade>
@@ -267,20 +296,10 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
         </Bloco>
       </Grade>
 
-      {S.v0 ? (
+      {dv0.length ? (
         <Grade>
-          <Bloco titulo={`Em relação ao ${nomeV0(S.v0.ano)}`} w={3} extra={<Text style={[st.muted, { fontSize: 12 }]}>premissas do orçamento · v{S.v0.versao}</Text>}
-            dica={`Desvio de cada número do report em relação às premissas do ${nomeV0(S.v0.ano)}, calculado automaticamente.`}>
-            {!dv0.length ? <Text style={st.muted}>Nenhum item preenchido nos dois lados para comparar.</Text> : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
-                {dv0.map(l => (
-                  <View key={l.id} style={{ flexBasis: 360, flexGrow: 1, maxWidth: '100%', flexDirection: 'row', gap: 8, alignItems: 'baseline', paddingVertical: 6, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
-                    <Text numberOfLines={2} style={{ flex: 1, fontFamily: font, fontSize: 13, color: c.ink }}>{l.nome}<Text style={{ color: c.mute }}>{'  '}{l.v0} → {l.atual}</Text></Text>
-                    <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '700', color: l.tom === 'bom' ? c.pos : l.tom === 'ruim' ? c.neg : '#b7791f' }}>{l.delta}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
+          <Bloco titulo="Em relação ao orçamento aprovado" w={3}>
+            <CartoesOrcamento linhas={dv0} />
           </Bloco>
         </Grade>
       ) : null}
@@ -293,6 +312,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
             <Num l={`Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}`} v={K.orcYtd ? mm(K.ytd) : '–'} vt={K.orcYtd ? K.ytd : null} sub="vs orçamento no período" big />
           </View>
           <Chart xml={chDev(S, tam)} />
+          <Comentario texto={S.rec.obs} />
         </Bloco>
       </Grade>
 
@@ -339,16 +359,17 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
               {S.acl.part == null && S.acl.ucs == null ? <Text style={st.muted}>Sem dados nesta semana.</Text> : null}
             </View>
           </View>
+          <Comentario texto={S.acl.obs} />
         </Bloco>
-        <Bloco titulo="Geração distribuída" w={2} dica="Micro e minigeração na área de concessão. O saldo de créditos é energia que ainda pode ser compensada e reduzir o faturamento.">
+        {S.gd.mw != null || S.gd.comp != null || S.gd.saldo != null || S.gd.reg.trim() ? <Bloco titulo="Geração distribuída" w={2} dica={`Micro e minigeração na área de concessão.${S.gd.saldo != null ? ' O saldo de créditos é energia que ainda pode ser compensada e reduzir o faturamento.' : ''}`}>
           {(() => {
             const itens = [
-              { ic: 'sol' as const, l: 'Potência instalada', v: S.gd.mw == null ? null : `${nf(S.gd.mw, 0)} MW`, sub: S.gd.mwMes == null ? undefined : `${sg(S.gd.mwMes)}${nf(Math.abs(S.gd.mwMes), 1)} MW no mês`, vt: undefined },
+              { ic: 'sol' as const, l: 'Potência instalada de GD', v: S.gd.mw == null ? null : `${nf(S.gd.mw, 0)} MW`, sub: S.gd.mwMes == null ? undefined : `${sg(S.gd.mwMes)}${nf(Math.abs(S.gd.mwMes), 1)} MW no mês`, vt: undefined },
               { ic: 'raio' as const, l: 'Energia compensada', v: S.gd.comp == null ? null : `${nf(S.gd.comp, 1)} GWh`, sub: S.gd.comp != null && S.gd.compProj ? `${pcs(S.gd.comp / S.gd.compProj - 1)} vs projetado` : undefined, vt: undefined },
               { ic: 'bateria' as const, l: 'Saldo de créditos', v: S.gd.saldo == null ? null : `${nf(S.gd.saldo / 1000, 0)} mil MWh`, sub: K.saldoRs != null ? `≈ R$ ${nf(K.saldoRs, 0)} mi` : undefined, vt: undefined },
-              { ic: 'fatura' as const, l: 'Efeito no faturado', v: S.gd.efeito == null ? null : `${sg(S.gd.efeito)}${nf(Math.abs(S.gd.efeito), 1)} GWh`, sub: undefined, vt: S.gd.efeito },
+              { ic: 'grafico' as const, l: 'Efeito potencial sobre o mercado anual', v: K.efeitoPot == null ? null : pcs(K.efeitoPot, 2), sub: `quanto o mercado ${Y} diminuiria se todos os créditos fossem consumidos`, vt: undefined },
             ];
-            const cheios = itens.filter(x => x.v != null), vazios = itens.filter(x => x.v == null);
+            const cheios = itens.filter(x => x.v != null); // o que não foi informado não aparece
             return <>
               {cheios.length ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -363,12 +384,11 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
                     </View>
                   ))}
                 </View>
-              ) : <Text style={st.muted}>Sem dados nesta semana.</Text>}
-              {cheios.length && vazios.length ? <Text style={[st.muted, { fontSize: 12 }]}>Não informado nesta semana: {vazios.map(x => x.l.toLowerCase()).join(', ')}.</Text> : null}
+              ) : null}
             </>;
           })()}
-          {S.gd.reg.trim() ? <Text style={[st.p, { fontSize: 13, backgroundColor: '#f3f6fa', borderRadius: 8, padding: 8 }]}>{S.gd.reg}</Text> : null}
-        </Bloco>
+          <Comentario texto={S.gd.reg} />
+        </Bloco> : null}
       </Grade>
 
       <Grade>
@@ -377,42 +397,6 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
         </Bloco>
       </Grade>
 
-      <Grade>
-        <Bloco titulo="Riscos e alertas" w={1} dica="Pontos que podem exigir revisão do cenário de mercado.">
-          {alertas.length ? alertas.map((a, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 8, padding: 8, borderRadius: 8, backgroundColor: a.revisao ? '#fbe4e2' : '#f3f6fa' }}>
-              <Text style={{ color: a.revisao ? c.neg : c.mute, fontWeight: '700' }}>{a.revisao ? '⚠' : '•'}</Text>
-              <Text style={[st.p, { fontSize: 13.5, flex: 1 }]}>{a.texto}</Text>
-            </View>
-          )) : <Text style={st.muted}>Nenhum alerta nesta semana.</Text>}
-        </Bloco>
-        <Bloco titulo="Próximos marcos" w={1} dica="Dados que saem nos próximos dias e podem mudar o próximo report.">
-          {S.marcos.length ? S.marcos.map((m, i) => {
-            const iso = /^\d{4}-\d{2}-\d{2}$/.test(m.data);
-            return (
-              <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}>
-                <View style={{ width: 44, alignItems: 'center', borderWidth: 1, borderColor: c.line, borderRadius: 8, paddingVertical: 3, borderLeftWidth: 3, borderLeftColor: '#f2a516' }}>
-                  <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '700', color: c.ink }}>{iso ? m.data.slice(8, 10) : '–'}</Text>
-                  <Text style={{ fontFamily: font, fontSize: 10, color: c.mute }}>{iso ? MS[Number(m.data.slice(5, 7)) - 1].toLowerCase() : m.data}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: font, fontSize: 13.5, color: c.ink }}>{m.evento}</Text>
-                  <Text style={[st.muted, { fontSize: 12 }]}>{m.relevancia}</Text>
-                </View>
-              </View>
-            );
-          }) : <Text style={st.muted}>Nenhum marco informado.</Text>}
-        </Bloco>
-        <Bloco titulo="Evolução semana a semana" w={1} dica="Desvio projetado da receita do ano em cada report enviado. Mostra se a projeção está melhorando ou piorando.">
-          {ptsDesv.length >= 2 ? <Chart xml={chSpark(ptsDesv, { cor: '#24476b', fmt: v => mm(v), zero: true, W: 360, H: 150 })} /> : <Text style={st.muted}>Aparece a partir do segundo report enviado.</Text>}
-          {ptsContr.length >= 2 ? (
-            <>
-              <Text style={[st.muted, { fontSize: 12 }]}>Contratação (%)</Text>
-              <Chart xml={chSpark(ptsContr, { cor: '#e58a35', fmt: v => nf(v, 1) + '%', W: 360, H: 120 })} />
-            </>
-          ) : null}
-        </Bloco>
-      </Grade>
     </>
   );
 }

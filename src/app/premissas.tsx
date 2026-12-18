@@ -235,7 +235,6 @@ function Editor({ d, podeEditar, narrow, onSalvar, onAprovar, onReabrir }: {
                   <NumField label="Energia compensada (GWh)" value={S.gd.comp} onChange={v => set('gd.comp', v)} />
                   <NumField label="Saldo de créditos (MWh)" value={S.gd.saldo} d={0} onChange={v => set('gd.saldo', v)} />
                   <NumField label="Tarifa B1 (R$/kWh)" value={S.gd.tarifa} d={5} onChange={v => set('gd.tarifa', v)} />
-                  <NumField label="Efeito no faturado (GWh)" value={S.gd.efeito} onChange={v => set('gd.efeito', v)} />
                 </View>
               </Card>
             )}
