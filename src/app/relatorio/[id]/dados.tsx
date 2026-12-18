@@ -6,9 +6,10 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, sg, yy,
+  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy,
   faixaContr,
 } from '@/lib/model';
+import { textoFocus } from '@/lib/focus';
 import { chClima, chDev } from '@/lib/charts';
 import { gerarPlanilha, lerPlanilha } from '@/lib/planilha';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
@@ -21,7 +22,7 @@ const SECS: { id: SecId; t: string; d: string }[] = [
   { id: 'cabecalho', t: 'Cabeçalho', d: 'Número, datas e título do relatório.' },
   { id: 'mudou', t: 'O que mudou', d: 'As tabelas são montadas sozinhas, comparando com o report anterior e com o V0 do ano. Escreva 2 ou 3 bullets de leitura.' },
   { id: 'premissas', t: 'Premissas vigentes', d: 'Painel fixo. Premissa alterada fica destacada e vai para a seção 1.' },
-  { id: 'realizado', t: 'Realizado x projetado', d: 'Carga diária acumulada, último mês faturado e receita tarifária mês a mês.' },
+  { id: 'realizado', t: 'Realizado x projetado', d: 'Carga acumulada no ano, último mês faturado e receita tarifária mês a mês.' },
   { id: 'clima', t: '4.1 Clima', d: 'Sensação térmica, ranking, previsão para os próximos meses e efeito estimado.' },
   { id: 'economia', t: '4.2 Economia', d: 'Focus, produção industrial, varejo e serviços: data da divulgação e se mexe na projeção.' },
   { id: 'gd', t: '4.3 Geração distribuída', d: 'Potência instalada, energia compensada, saldo de créditos e regulatório.' },
@@ -340,10 +341,10 @@ function Realizado({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
   return (
     <>
       <Card style={{ padding: 16, gap: 14 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga diária – acumulado do mês até {fmtD(S.cfg.data)}</Text>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga – acumulado de {periodoRealizado(S)}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
-          <NumField label="Projetada (MWh)" value={S.carga.proj} d={0} onChange={v => set('carga.proj', v)} />
-          <NumField label="Realizada (MWh)" value={S.carga.real} d={0} onChange={v => set('carga.real', v)} />
+          <NumField label="Projetada (GWh)" value={S.carga.proj} d={0} onChange={v => set('carga.proj', v)} />
+          <NumField label="Realizada (GWh)" value={S.carga.real} d={0} onChange={v => set('carga.real', v)} />
           <Text style={[{ fontFamily: font, fontSize: 15, fontWeight: '700', paddingBottom: 8 }, tone(K.cargaDesv)]}>{K.cargaDesv == null ? '' : `${pcs(K.cargaDesv)} vs projetado`}</Text>
         </View>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Último mês faturado</Text>
@@ -484,6 +485,7 @@ function Clima({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }
 function Economia({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
   return (
     <Card style={{ padding: 16, gap: 10 }}>
+      {S.focus ? <Text style={[st.muted, { fontSize: 13 }]}>{textoFocus(S)} As linhas do Focus são preenchidas sozinhas, com dados do Banco Central, toda quinta-feira às 20h.</Text> : null}
       {S.eco.map((e, i) => (
         <View key={i} style={[{ gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: c.line }, difere(S, x => x.eco[i] && [x.eco[i].nome, x.eco[i].sc, x.eco[i].br, x.eco[i].divulgacao, x.eco[i].efeito]) && { backgroundColor: '#fff6e0', borderColor: '#f3d08a' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -491,10 +493,16 @@ function Economia({ S, set, update }: { S: ReportState; set: SetFn; update: UpdF
             <Remover onPress={() => update(d => { d.eco.splice(i, 1); })} />
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <TextCell w={110} value={e.sc} placeholder="SC (ex.: –8,1%)" onChange={v => set(`eco.${i}.sc`, v)} />
-            <TextCell w={110} value={e.br} placeholder="Brasil" onChange={v => set(`eco.${i}.br`, v)} />
-            <TextCell w={120} value={e.divulgacao} placeholder="Divulgação" onChange={v => set(`eco.${i}.divulgacao`, v)} />
-            <TextCell value={e.efeito} placeholder="Efeito na projeção" onChange={v => set(`eco.${i}.efeito`, v)} />
+            {S.focus?.nomes.includes(e.nome) ? (
+              <Text style={{ fontFamily: font, fontSize: 14, color: c.ink, paddingVertical: 6 }}><Text style={{ fontWeight: '700' }}>{e.br}</Text> · pesquisa de {e.divulgacao}{e.efeito ? ` · ${e.efeito}` : ''}<Text style={{ color: c.mute }}> · automático (BCB)</Text></Text>
+            ) : (
+              <>
+                <TextCell w={110} value={e.sc} placeholder="SC (ex.: –8,1%)" onChange={v => set(`eco.${i}.sc`, v)} />
+                <TextCell w={110} value={e.br} placeholder="Brasil" onChange={v => set(`eco.${i}.br`, v)} />
+                <TextCell w={120} value={e.divulgacao} placeholder="Divulgação" onChange={v => set(`eco.${i}.divulgacao`, v)} />
+                <TextCell value={e.efeito} placeholder="Efeito na projeção" onChange={v => set(`eco.${i}.efeito`, v)} />
+              </>
+            )}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
             <Text style={st.lbl}>Mexe na projeção?</Text>

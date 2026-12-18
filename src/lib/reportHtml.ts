@@ -8,6 +8,7 @@ import {
 import { chRec, chDev, chClima } from './charts';
 import { LOGO_CELESC } from './logoCelesc';
 import { compararV0, nomeV0 } from './v0';
+import { textoFocus } from './focus';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const br = (s: string) => esc(s).replace(/\n/g, '<br>');
@@ -98,10 +99,9 @@ ${S.cenarios.some(c => c.gwh != null) ? `<h3>Histórico de cenários – mercado
 
   // 3. Realizado x projetado
   const mCarga = difere(S, x => x.carga), mFat = difere(S, x => x.fat), mRec = difere(S, x => [x.rec, x.cfg.ref]);
-  const mesBase = S.cfg.data ? `${MS[Number(S.cfg.data.slice(5, 7)) - 1].toLowerCase()}/${S.cfg.data.slice(2, 4)}` : 'mês';
   const per = `jan–${MS[r - 1].toLowerCase()}/${yy(Y)}`;
   const sec3 = `<table class="t"><tr><th>Métrica</th><th style="text-align:right">Projetado</th><th style="text-align:right">Realizado</th><th style="text-align:right">Desvio</th><th></th></tr>
-<tr${trc(mCarga)}><td>Carga ${esc(mesBase)} – acumulado até ${esc(fmtD(S.cfg.data))} (MWh)</td><td class="n">${n0(S.carga.proj)}</td><td class="n">${n0(S.carga.real)}</td><td class="n">${dev(C.cargaDesv)}</td><td>${mudouTag(mCarga)}</td></tr>
+<tr${trc(mCarga)}><td>Carga acumulada ${per} (GWh)</td><td class="n">${n0(S.carga.proj)}</td><td class="n">${n0(S.carga.real)}</td><td class="n">${dev(C.cargaDesv)}</td><td>${mudouTag(mCarga)}</td></tr>
 <tr${trc(mFat)}><td>Mercado faturado ${esc(S.fat.mes)} (${esc(u)})</td><td class="n">${n0(S.fat.proj)}</td><td class="n">${n0(S.fat.real)}</td><td class="n">${dev(C.fatDesv)}</td><td>${mudouTag(mFat)}</td></tr>
 <tr${trc(mFat)}><td>Dias faturados – ${esc(S.fat.mes || 'último mês')}</td><td class="n">${n0(S.fat.diasProj, 1)}</td><td class="n">${n0(S.fat.diasReal, 1)}</td><td class="n">${S.fat.diasProj != null && S.fat.diasReal != null ? sg(S.fat.diasReal - S.fat.diasProj) + nf(Math.abs(S.fat.diasReal - S.fat.diasProj), 1) : '–'}</td><td></td></tr>
 <tr${trc(mRec)}><td>Receita tarifária ${per} (R$ mi)</td><td class="n">${C.orcYtd ? nf(C.orcYtd, 1) : '–'}</td><td class="n">${C.realYtd ? nf(C.realYtd, 1) : '–'}</td><td class="n">${C.orcYtd ? `<span class="${C.ytd >= 0 ? 'pos' : 'neg'}">${mm(C.ytd, 1)}</span>` : '–'}</td><td>${mudouTag(mRec)}</td></tr></table>
@@ -121,6 +121,7 @@ ${imgs.length ? `<figure><div class="maps">${imgs.map(i => `<div>${esc(i.l)}<img
 
   // 4.2 Economia
   const sec42 = `<table class="t"><tr><th>Indicador</th><th style="text-align:right">SC</th><th style="text-align:right">Brasil</th><th>Divulgação</th><th>Efeito na projeção</th><th>Mexe na projeção?</th></tr>${S.eco.map((e, i) => `<tr${trc(difere(S, x => x.eco[i] && [x.eco[i].nome, x.eco[i].sc, x.eco[i].br, x.eco[i].divulgacao, x.eco[i].efeito]))}><td>${esc(e.nome)}</td><td class="n">${vz(e.sc)}</td><td class="n">${vz(e.br)}</td><td>${vz(e.divulgacao)}</td><td>${vz(e.efeito)}</td><td>${e.mexe === 'sim' ? '<b>Sim</b>' : e.mexe === 'nao' ? 'Não' : '–'}</td></tr>`).join('')}</table>`;
+  const sec42b = S.focus ? `<p class="leg">${esc(textoFocus(S))}</p>` : '';
   const m42 = difere(S, x => x.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito]));
 
   // 4.3 GD
@@ -167,7 +168,7 @@ ${h2('2. Premissas vigentes', premM.some(Boolean) || difere(S, x => x.cenarios))
 ${h2('3. Realizado x projetado', m3)}${sec3}
 <h2>4. Vetores do mercado</h2>
 <h3>4.1 Clima${tem && !m41 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec41}
-<h3>4.2 Economia${tem && !m42 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec42}
+<h3>4.2 Economia${tem && !m42 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec42}${sec42b}
 <h3>4.3 Geração distribuída${tem && !m43 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec43}
 <h3>4.4 Migração para o mercado livre${tem && !m44 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec44}
 ${h2('5. Impactos e riscos', m5)}${sec5}

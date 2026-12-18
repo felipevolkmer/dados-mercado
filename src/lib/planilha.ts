@@ -26,7 +26,7 @@ function abas(S: ReportState): Aba[] {
     { nome: 'Cenários', larguras: [30, 16, 16, 14], linhas: [['Cenário', 'Data-base', 'Mercado (GWh)', `Var. vs ${Y - 1} (%)`], ...S.cenarios.map(c => [c.nome, c.dataBase, c.gwh, c.vari])] },
     { nome: 'Premissas', larguras: [28, 60, 36, 12], linhas: [['Premissa', 'Valor vigente', 'Fonte / data', 'Alterada? (Sim/Não)'], ...S.premissas.map(p => [p.nome, p.valor, p.fonte, snaTxt(p.alterada)])] },
     kv('Realizado', [
-      ['Carga do mês acumulada – projetada (MWh)', S.carga.proj], ['Carga do mês acumulada – realizada (MWh)', S.carga.real],
+      ['Carga acumulada no ano – projetada (GWh)', S.carga.proj], ['Carga acumulada no ano – realizada (GWh)', S.carga.real],
       ['Último mês faturado (ex.: nov/26)', S.fat.mes], ['Mercado faturado – projetado (GWh)', S.fat.proj], ['Mercado faturado – realizado (GWh)', S.fat.real],
       ['Dias faturados – projetado', S.fat.diasProj], ['Dias faturados – realizado', S.fat.diasReal],
     ]),
@@ -172,7 +172,9 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   });
   const re = kvs('Realizado');
   if (re) {
-    S.carga = { proj: numero(re('Carga do mês acumulada – projetada')), real: numero(re('Carga do mês acumulada – realizada')) };
+    // O segundo rótulo é o das planilhas antigas.
+    const carga = (k: string) => numero(re(`Carga acumulada no ano – ${k}`) ?? re(`Carga do mês acumulada – ${k}`));
+    S.carga = { proj: carga('projetada'), real: carga('realizada') };
     S.fat = { mes: texto(re('Último mês faturado')), proj: numero(re('Mercado faturado – projetado')), real: numero(re('Mercado faturado – realizado')), diasProj: numero(re('Dias faturados – projetado')), diasReal: numero(re('Dias faturados – realizado')) };
   }
   const rc = aba('Receita');

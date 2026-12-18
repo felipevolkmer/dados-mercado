@@ -14,6 +14,7 @@ import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { ReportState, TipoRel, emptyState, cleanState, cleanV0Snap, calc, mesclarEdicao, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
+import { comFocus } from './focus';
 import { MODELO_PADRAO, MODELOS } from '@/modelos';
 import { aplicarV0, v0Desatualizado } from './v0';
 
@@ -296,9 +297,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return d.exists() ? cleanState(d.data().state) : emptyState();
   };
 
+  /** Liga um report não enviado ao V0 aprovado do ano de referência (desvios e receita orçada). */
+  const comV0 = async (st: ReportState) => {
+    let v = null;
+    try { const d = await getDoc(doc(db, 'v0', String(st.cfg.ano))); v = d.exists() ? cleanV0Snap(d.data().aprovado) : null; } catch {}
+    return v0Desatualizado(st, v) ? { st: aplicarV0(st, v), mudou: true } : { st, mudou: false };
+  };
+
   const estadoDe = useCallback(async (r: Relatorio): Promise<ReportState> => {
     if (r.origem !== 'relatorio') return cleanState(r.state);
-    return comNome(await versaoState(r.id, r.versaoAtual), r);
+    const st = comNome(await versaoState(r.id, r.versaoAtual), r);
+    // Enviado fica como foi aprovado; os demais usam sempre o V0 aprovado e o Focus mais recentes.
+    return r.status === 'enviado' ? st : comFocus((await comV0(st)).st);
   }, []);
 
   /** Abre um relatório. Se houver edição minha em andamento nele, retoma de onde parei. */
@@ -336,11 +346,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!st) st = await versaoState(r, mt.versaoAtual);
     st = comNome(st, mt);
     if (permissoes(perfilRef.current).editar(mt)) {
-      // Liga o relatório ao V0 aprovado do ano de referência (desvios automáticos e receita orçada).
-      let v = null;
-      try { const d = await getDoc(doc(db, 'v0', String(st.cfg.ano))); v = d.exists() ? cleanV0Snap(d.data().aprovado) : null; } catch {}
-      if (v0Desatualizado(st, v)) { st = aplicarV0(st, v); alt = true; }
+      const x = await comV0(st);
+      if (x.mudou) { st = x.st; alt = true; }
     }
+    if (mt.status !== 'enviado') st = await comFocus(st);
     definir(r, st, b, alt);
     setMesclada(info);
     if (info) gravarDraft(st, true);
