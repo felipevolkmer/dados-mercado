@@ -191,3 +191,17 @@ export function chSpark(pts: { label: string; v: number }[], o2: { cor?: string;
   o += T(x(pts.length - 1) - 6, y(lp.v) - 10, esc(fmt(lp.v)), `text-anchor="end" font-size="12.5" font-weight="700" fill="${cor}"`);
   return svg(W, H, o);
 }
+
+/** Barras horizontais de projetado x realizado. */
+export function chPar(itens: { l: string; v: number | null; cor: string }[], fmt: (v: number) => string) {
+  const W = 360, rowH = 38, H = itens.length * rowH + 6, l = 92, r = 70;
+  const mx = Math.max(1, ...itens.map(i => i.v ?? 0));
+  let o = '';
+  itens.forEach((it, k) => {
+    const y = 6 + k * rowH, w = it.v == null ? 0 : ((W - l - r) * it.v) / mx;
+    o += T(0, y + 19, esc(it.l), 'font-size="12" fill="#5d6b78"');
+    o += `<rect x="${l}" y="${y + 4}" width="${W - l - r}" height="22" rx="4" fill="#f1f4f7"/><rect x="${l}" y="${y + 4}" width="${w.toFixed(1)}" height="22" rx="4" fill="${it.cor}"/>`;
+    o += T(l + w + 6, y + 20, it.v == null ? '–' : esc(fmt(it.v)), 'font-size="12" font-weight="700" fill="#24303d"');
+  });
+  return svg(W, H, o);
+}

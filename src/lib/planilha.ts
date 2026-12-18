@@ -17,7 +17,7 @@ function abas(S: ReportState): Aba[] {
   const Y = S.cfg.ano;
   return [
     kv('Cabeçalho', [
-      ['Título', S.cfg.titulo], ['Data do report (dd/mm/aaaa)', isoBr(S.cfg.data)], ['Dados atualizados até (dd/mm/aaaa)', isoBr(S.cfg.dataBase)],
+      ['Título', S.cfg.titulo], ['Data do report (dd/mm/aaaa)', isoBr(S.cfg.data)],
       ['Ano de referência', S.cfg.ano], ['Receita realizada até (mês 1 a 12)', S.cfg.ref], ['Unidade do mercado', S.cfg.un],
     ]),
     kv('Mercado', [
@@ -154,7 +154,6 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   if (cab) {
     if (texto(cab('Título'))) S.cfg.titulo = texto(cab('Título'));
     S.cfg.data = data(cab('Data do report')) || S.cfg.data;
-    S.cfg.dataBase = data(cab('Dados atualizados'));
     S.cfg.ano = pos(cab('Ano de referência'), 2000, 2100) ?? S.cfg.ano;
     S.cfg.ref = pos(cab('Receita realizada'), 1, 12) ?? S.cfg.ref;
     if (texto(cab('Unidade'))) S.cfg.un = texto(cab('Unidade'));

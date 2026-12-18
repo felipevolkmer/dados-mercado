@@ -40,6 +40,7 @@ tr.mud td:first-child{box-shadow:inset 3px 0 0 #f2a516}
 .sem div{flex:1;border-radius:8px;padding:8px 10px;border:1px solid #e1e6eb}
 .sem b{display:block;font-size:11px;color:#5d6b78;font-weight:600}
 .sem span{white-space:nowrap}
+.sem i+i{margin-top:0}
 .sem i{display:block;font-style:normal;font-size:12.5px;font-weight:600;margin-top:3px}
 .leg{font-size:10.5px;color:#6b7785;margin:0 0 6px}
 figure{margin:8px 0 14px;break-inside:avoid;page-break-inside:avoid}
@@ -72,7 +73,7 @@ export function reportHtml(S: ReportState) {
   // 0. Cabeçalho
   const sem = (['mercado', 'receita', 'contratacao'] as const).map(k => {
     const nome = k === 'mercado' ? `Mercado ${Y}` : k === 'receita' ? `Receita tarifária ${Y}` : `Contratação ${Y}`;
-    return `<div><b>${nome}</b><i>${esc(st[k]).replace(/\(.*\)$/, '<span>$&</span>')}</i></div>`;
+    return `<div><b>${nome}</b><i>${esc(st[k]).replace(/\(.*\)$/, '<span>$&</span>')}</i>${k === 'mercado' && st.mercadoDesvio ? `<i>${esc(st.mercadoDesvio).replace(/\(.*\)$/, '<span>$&</span>')}</i>` : ''}</div>`;
   }).join('');
 
   // 1. O que mudou
@@ -92,15 +93,15 @@ export function reportHtml(S: ReportState) {
   const prem = premissasTodas(S);
   const premM = prem.map(p => premissaMudou(S, p));
   const sec2 = `<p class="leg">Painel fixo. Premissas alteradas na semana aparecem destacadas e também na seção 1.</p>
-<table class="t"><tr><th>Premissa</th><th>Valor vigente</th><th>Fonte / data</th><th>Alterada?</th></tr>${prem.map((p, i) => `<tr${trc(premM[i])}><td>${esc(p.nome)}</td><td>${vz(p.valor)}${p.valor && p.vsV0 ? ` (${esc(p.vsV0)})` : ''}</td><td>${vz(p.fonte)}</td><td>${premM[i] ? '<b>Sim</b>' : 'Não'}</td></tr>`).join('')}</table>
+<table class="t"><tr><th>Premissa</th><th>Valor vigente</th><th>Fonte / data</th><th>Alterada?</th></tr>${prem.map((p, i) => `<tr${trc(premM[i])}><td>${esc(p.nome)}</td><td>${vz(p.valor)}${p.valor && p.vsV0 ? ` · ${esc(p.vsV0)}` : ''}</td><td>${vz(p.fonte)}</td><td>${premM[i] ? '<b>Sim</b>' : 'Não'}</td></tr>`).join('')}</table>
 ${S.cenarios.some(c => c.gwh != null) ? `<h3>Histórico de cenários – mercado ${Y}</h3><table class="t"><tr><th>Cenário</th><th>Data-base</th><th style="text-align:right">Mercado (${esc(u)})</th><th style="text-align:right">Var. vs ${Y - 1}</th></tr>${S.cenarios.map((c, i) => `<tr${trc(difere(S, x => x.cenarios[i]))}><td>${esc(c.nome)}</td><td>${vz(c.dataBase)}</td><td class="n">${n0(c.gwh)}</td><td class="n">${c.vari == null ? '–' : sg(c.vari) + nf(Math.abs(c.vari), 1) + '%'}</td></tr>`).join('')}</table>` : ''}`;
 
   // 3. Realizado x projetado
-  const mCarga = difere(S, x => [x.carga, x.cfg.dataBase]), mFat = difere(S, x => x.fat), mRec = difere(S, x => [x.rec, x.cfg.ref]);
-  const mesBase = S.cfg.dataBase ? `${MS[Number(S.cfg.dataBase.slice(5, 7)) - 1].toLowerCase()}/${S.cfg.dataBase.slice(2, 4)}` : 'mês';
+  const mCarga = difere(S, x => x.carga), mFat = difere(S, x => x.fat), mRec = difere(S, x => [x.rec, x.cfg.ref]);
+  const mesBase = S.cfg.data ? `${MS[Number(S.cfg.data.slice(5, 7)) - 1].toLowerCase()}/${S.cfg.data.slice(2, 4)}` : 'mês';
   const per = `jan–${MS[r - 1].toLowerCase()}/${yy(Y)}`;
   const sec3 = `<table class="t"><tr><th>Métrica</th><th style="text-align:right">Projetado</th><th style="text-align:right">Realizado</th><th style="text-align:right">Desvio</th><th></th></tr>
-<tr${trc(mCarga)}><td>Carga ${esc(mesBase)} – acumulado até ${esc(fmtD(S.cfg.dataBase))} (MWh)</td><td class="n">${n0(S.carga.proj)}</td><td class="n">${n0(S.carga.real)}</td><td class="n">${dev(C.cargaDesv)}</td><td>${mudouTag(mCarga)}</td></tr>
+<tr${trc(mCarga)}><td>Carga ${esc(mesBase)} – acumulado até ${esc(fmtD(S.cfg.data))} (MWh)</td><td class="n">${n0(S.carga.proj)}</td><td class="n">${n0(S.carga.real)}</td><td class="n">${dev(C.cargaDesv)}</td><td>${mudouTag(mCarga)}</td></tr>
 <tr${trc(mFat)}><td>Mercado faturado ${esc(S.fat.mes)} (${esc(u)})</td><td class="n">${n0(S.fat.proj)}</td><td class="n">${n0(S.fat.real)}</td><td class="n">${dev(C.fatDesv)}</td><td>${mudouTag(mFat)}</td></tr>
 <tr${trc(mFat)}><td>Dias faturados – ${esc(S.fat.mes || 'último mês')}</td><td class="n">${n0(S.fat.diasProj, 1)}</td><td class="n">${n0(S.fat.diasReal, 1)}</td><td class="n">${S.fat.diasProj != null && S.fat.diasReal != null ? sg(S.fat.diasReal - S.fat.diasProj) + nf(Math.abs(S.fat.diasReal - S.fat.diasProj), 1) : '–'}</td><td></td></tr>
 <tr${trc(mRec)}><td>Receita tarifária ${per} (R$ mi)</td><td class="n">${C.orcYtd ? nf(C.orcYtd, 1) : '–'}</td><td class="n">${C.realYtd ? nf(C.realYtd, 1) : '–'}</td><td class="n">${C.orcYtd ? `<span class="${C.ytd >= 0 ? 'pos' : 'neg'}">${mm(C.ytd, 1)}</span>` : '–'}</td><td>${mudouTag(mRec)}</td></tr></table>
@@ -158,7 +159,7 @@ ${rs.alertas.filter(x => x.texto.trim()).map((x, i) => `<li${difere(S, y => y.ri
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(nome)}</title><style>${CSS}</style></head><body>
 <table class="pg"><thead><tr><td><div class="hdr"><img src="${LOGO_CELESC}" alt="Celesc"><div><b>Diretoria de Regulação</b>${esc(nome)}</div></div></td></tr></thead><tbody><tr><td>
 <h1>${esc(S.cfg.titulo)}</h1>
-<p class="sub"><b>${esc(nome)}</b> · Dados atualizados até ${esc(fmtD(S.cfg.dataBase))}</p>
+<p class="sub"><b>${esc(nome)}</b> · Dados atualizados até ${esc(fmtD(S.cfg.data))}</p>
 <div class="sem">${sem}</div>
 ${tem ? '<p class="leg">Linhas em amarelo mudaram desde o report anterior.</p>' : ''}
 <h2>1. O que mudou nesta semana</h2>${sec1}${sec1b}${sec1c}

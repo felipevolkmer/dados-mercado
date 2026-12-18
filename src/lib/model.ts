@@ -33,6 +33,7 @@ export interface Marco { data: string; evento: string; relevancia: string }
 export interface MapaImg { l: string; src: string }
 
 export interface ReportState {
+  /** dataBase: campo antigo ("dados atualizados até"); hoje vale sempre a data do report (cfg.data). */
   /** tipo e numero formam o nome: semana do ano (semanal) ou sequência do ano (extraordinário). */
   cfg: { titulo: string; tipo: TipoRel; numero: N; serieAno: number; data: string; dataBase: string; ano: number; ref: number; un: string };
   semaforo: { mercado: Sem; receita: Sem; contratacao: Sem };
@@ -170,12 +171,16 @@ export const metaContr = (S: ReportState): N => (S.v0 && S.v0.ano === S.cfg.ano 
 export function mercVsV0(S: PrevSnap & { v0?: V0Snap | null }) {
   const V = S.v0 && S.v0.ano === S.cfg.ano ? S.v0.state.merc : null;
   const rel = (a: N, b: N | undefined): N => (a != null && b ? a / b - 1 : null);
-  return { nome: `V0-${S.cfg.ano}`, ano: rel(S.merc.ano, V?.ano), prox: rel(S.merc.prox, V?.prox), orcAno: V?.ano ?? null };
+  const ano = rel(S.merc.ano, V?.ano), prox = rel(S.merc.prox, V?.prox);
+  // Mesmo formato da receita: "desvio –0,5% (valor)"; entre parênteses, o mercado do V0.
+  const txt = (d: N, v: N | undefined) => (d == null ? '' : `desvio ${pcs(d)} (${nf(v ?? null, 0)} ${S.cfg.un})`);
+  return { ano, prox, txtAno: txt(ano, V?.ano), txtProx: txt(prox, V?.prox) };
 }
 export function cabecalhoTxt(S: ReportState) {
   const M = mercVsV0(S), C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   return {
-    mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}${M.ano != null ? ` (${pcs(M.ano)} vs ${M.nome})` : ''}`,
+    mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}`,
+    mercadoDesvio: M.txtAno,
     receita: C.totOrc ? `desvio ${pcs(C.desvPct)} (${mm(C.desv)})` : '–',
     contratacao: S.riscos.contr == null ? '–' : `${nf(S.riscos.contr, 1)}% (faixa ${nf(inf, 0)}–${nf(lim, 0)}%)`,
   };
@@ -184,10 +189,10 @@ export function cabecalhoTxt(S: ReportState) {
 /** Premissas automáticas (cenário oficial e receita) seguidas das premissas editáveis. */
 export function premissasTodas(S: PrevSnap & { v0?: V0Snap | null }): Premissa[] {
   const C = calc(S), Y = S.cfg.ano, u = S.cfg.un;
-  const M = mercVsV0(S), pv = (v: N) => (v == null ? '' : `${pcs(v)} vs ${M.nome}`);
+  const M = mercVsV0(S);
   const auto: Premissa[] = [
-    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}`, vsV0: pv(M.ano), fonte: S.merc.aprovado, alterada: '' },
-    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, vsV0: pv(M.prox), fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}`, vsV0: M.txtAno, fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, vsV0: M.txtProx, fonte: S.merc.aprovado, alterada: '' },
     { id: 'receita', nome: `Receita tarifária ${Y}`, valor: C.totOrc ? `Orçada R$ ${nf(C.totOrc / 1000, 3)} bi; projetada R$ ${nf(C.totProj / 1000, 3)} bi` : '', fonte: `Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}/${yy(Y)}`, alterada: '' },
   ];
   return [...auto, ...S.premissas];
@@ -213,7 +218,7 @@ export function indicadores(S: PrevSnap): Indicador[] {
     { id: 'desvio', nome: `Desvio de receita tarifária ${Y}`, txt: C.totOrc ? mm(C.desv) : '', n: C.totOrc ? Math.round(C.desv) : null, un: 'R$ mi' },
     { id: 'realizado-ate', nome: 'Receita realizada até', txt: `${mes}/${yy(Y)}`, n: null, un: '' },
     { id: 'contratacao', nome: `Contratação ${Y}`, txt: S.riscos.contr == null ? '' : `${nf(S.riscos.contr, 1)}%`, n: S.riscos.contr, un: 'p.p.' },
-    { id: 'carga', nome: 'Carga diária (acumulado do mês)', txt: C.cargaDesv == null ? '' : `${pcs(C.cargaDesv)} vs projetado · até ${fmtD(S.cfg.dataBase)}`, n: C.cargaDesv == null ? null : Math.round(C.cargaDesv * 1000) / 10, un: 'p.p.' },
+    { id: 'carga', nome: 'Carga diária (acumulado do mês)', txt: C.cargaDesv == null ? '' : `${pcs(C.cargaDesv)} vs projetado`, n: C.cargaDesv == null ? null : Math.round(C.cargaDesv * 1000) / 10, un: 'p.p.' },
     { id: 'faturado', nome: `Mercado faturado ${S.fat.mes}`.trim(), txt: C.fatDesv == null ? '' : `${pcs(C.fatDesv)} vs projetado`, n: C.fatDesv == null ? null : Math.round(C.fatDesv * 1000) / 10, un: 'p.p.' },
     { id: 'clima-prev', nome: 'Previsão climática', txt: [S.clima.prevPeriodo, S.clima.prevTexto].filter(Boolean).join(': '), n: null, un: '' },
     ...S.eco.filter(e => e.nome).map((e, i) => ({ id: `eco-${i}-${e.nome}`, nome: e.nome, txt: [e.sc && `SC ${e.sc}`, e.br && `BR ${e.br}`].filter(Boolean).join(' · '), n: null, un: '' })),
@@ -258,7 +263,6 @@ export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' 
 export function missing(S: ReportState): Record<SecId, number> {
   const r = S.cfg.ref, C = calc(S);
   const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, marcos: 0, nota: 0 };
-  if (!S.cfg.dataBase) m.cabecalho++;
   if (!S.mudou.bullets.some(b => b.trim())) m.mudou++;
   [S.merc.ano, S.merc.prox].forEach(v => { if (v == null) m.premissas++; });
   S.premissas.forEach(p => { if (!p.valor) m.premissas++; });

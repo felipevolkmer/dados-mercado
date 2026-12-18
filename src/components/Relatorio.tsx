@@ -35,7 +35,7 @@ export function Resumo({ S }: { S: ReportState }) {
       <Text style={[st.muted, { padding: 16, paddingBottom: 8, fontWeight: '600', fontSize: 13 }]}>Resumo da semana</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         <KpiRow l={`Desvio de receita ${Y}`} v={K.totOrc ? mm(K.desv) : '–'} vt={K.totOrc ? K.desv : null} d={K.totOrc ? <Pill v={K.desvPct}>{pcs(K.desvPct)} · assertividade {pc(K.acc)}</Pill> : null} />
-        <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} d={M.ano != null ? <Pill v={M.ano}>{pcs(M.ano)} vs {M.nome}</Pill> : null} />
+        <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} d={M.ano != null ? <Pill v={M.ano}>{M.txtAno}</Pill> : null} />
         <KpiRow l={`Contratação ${Y}`} v={S.riscos.contr == null ? '–' : nf(S.riscos.contr, 1) + '%'} d={<Text style={[st.muted, { fontSize: 12.5 }]}>faixa {nf(S.riscos.limInf ?? 100, 0)}–{nf(S.riscos.limite ?? 105, 0)}%</Text>} />
         {S.prev ? <KpiRow l="Mudanças desde o anterior" v={String(mud)} d={<Text style={[st.muted, { fontSize: 12.5 }]}>{`indicadores · receita até ${MS[S.cfg.ref - 1].toLowerCase()}`}</Text>} /> : null}
       </View>
