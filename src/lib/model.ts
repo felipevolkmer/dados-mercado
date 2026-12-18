@@ -170,7 +170,7 @@ export const metaContr = (S: ReportState): N => (S.v0 && S.v0.ano === S.cfg.ano 
 export function mercVsV0(S: PrevSnap & { v0?: V0Snap | null }) {
   const V = S.v0 && S.v0.ano === S.cfg.ano ? S.v0.state.merc : null;
   const rel = (a: N, b: N | undefined): N => (a != null && b ? a / b - 1 : null);
-  return { nome: `V0-${S.cfg.ano}`, ano: rel(S.merc.ano, V?.ano), prox: rel(S.merc.prox, V?.prox), orcAno: V?.ano ?? null, orcProx: V?.prox ?? null };
+  return { nome: `V0-${S.cfg.ano}`, ano: rel(S.merc.ano, V?.ano), prox: rel(S.merc.prox, V?.prox), orcAno: V?.ano ?? null };
 }
 export function cabecalhoTxt(S: ReportState) {
   const M = mercVsV0(S), C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;

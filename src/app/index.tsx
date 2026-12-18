@@ -100,7 +100,6 @@ const Num = ({ l, v, sub, vt, big }: { l: string; v: string; sub?: React.ReactNo
     {sub ? <Text style={[st.muted, { fontSize: 12 }]}>{sub}</Text> : null}
   </View>
 );
-const Var = ({ v, d = 1, suf = '%' }: { v: number | null; d?: number; suf?: string }) => (v == null ? null : <Text style={[{ fontFamily: font, fontWeight: '700', fontSize: 12 }, tone(v)]}>{v > 0 ? '▲ ' : v < 0 ? '▼ ' : ''}{sg(v)}{nf(Math.abs(v), d)}{suf}</Text>);
 
 /* ---------- ícones e economia ---------- */
 type TipoIcone = 'fabrica' | 'pib' | 'juros' | 'precos' | 'cambio' | 'varejo' | 'servicos' | 'grafico' | 'sol' | 'raio' | 'bateria' | 'fatura';
@@ -195,7 +194,7 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
 }
 
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
-  const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), meta = metaContr(S), mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+  const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), meta = metaContr(S), varProx = S.merc.prox != null && S.merc.ano ? S.merc.prox / S.merc.ano - 1 : null, mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
   const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
   const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
@@ -209,6 +208,11 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
             <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${S.cfg.un}`}</Text>
             {M.orcAno != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Orçado ({M.nome}): <Text style={{ color: c.ink, fontWeight: '600' }}>{nf(M.orcAno, 0)} {S.cfg.un}</Text></Text> : null}
             {M.ano != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Desvio: <Text style={[{ fontWeight: '700' }, tone(M.ano)]}>{pcs(M.ano)}</Text></Text> : null}
+          </View>
+          <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4', gap: 2 }}>
+            <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Mercado {Y + 1}</Text>
+            <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{S.merc.prox == null ? '–' : `${nf(S.merc.prox, 0)} ${S.cfg.un}`}</Text>
+            {varProx != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Em relação ao mercado {Y}: <Text style={[{ fontWeight: '700' }, tone(varProx)]}>{pcs(varProx)}</Text></Text> : null}
           </View>
           <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
             <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Receita tarifária {Y}</Text>
@@ -239,7 +243,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
             {!dv0.length ? <Text style={st.muted}>Nenhum item preenchido nos dois lados para comparar.</Text> : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
                 {dv0.map(l => (
-                  <View key={l.id} style={{ flexBasis: 360, flexGrow: 1, flexDirection: 'row', gap: 8, alignItems: 'baseline', paddingVertical: 6, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+                  <View key={l.id} style={{ flexBasis: 360, flexGrow: 1, maxWidth: '100%', flexDirection: 'row', gap: 8, alignItems: 'baseline', paddingVertical: 6, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
                     <Text numberOfLines={2} style={{ flex: 1, fontFamily: font, fontSize: 13, color: c.ink }}>{l.nome}<Text style={{ color: c.mute }}>{'  '}{l.v0} → {l.atual}</Text></Text>
                     <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '700', color: l.tom === 'bom' ? c.pos : l.tom === 'ruim' ? c.neg : '#b7791f' }}>{l.delta}</Text>
                   </View>
@@ -258,23 +262,6 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
             <Num l={`Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}`} v={K.orcYtd ? mm(K.ytd) : '–'} vt={K.orcYtd ? K.ytd : null} sub="vs orçamento no período" big />
           </View>
           <Chart xml={chDev(S)} />
-        </Bloco>
-        <Bloco titulo="Mercado de energia" w={1} dica={`Cenário oficial de mercado faturado${S.merc.aprovado ? ` (${S.merc.aprovado})` : ''}. ${M.ano != null || M.prox != null ? ` Orçado e desvio em relação ao ${M.nome}.` : ''}`}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            <Num l={`${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} sub={M.ano != null ? <>orçado {nf(M.orcAno, 0)}  <Var v={M.ano * 100} /></> : undefined} big />
-            <Num l={`${Y + 1} · ${S.cfg.un}`} v={nf(S.merc.prox, 0)} sub={M.prox != null ? <>orçado {nf(M.orcProx, 0)}  <Var v={M.prox * 100} /></> : undefined} big />
-          </View>
-          {S.cenarios.some(x => x.gwh != null) ? (
-            <View style={{ gap: 2 }}>
-              <Text style={[st.muted, { fontSize: 12, marginTop: 4 }]}>Revisões do cenário de {Y} (variação vs {Y - 1})</Text>
-              {S.cenarios.filter(x => x.gwh != null).map((x, i) => (
-                <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
-                  <Text style={{ fontFamily: font, fontSize: 13, color: c.ink }}>{x.nome} <Text style={{ color: c.mute }}>{x.dataBase}</Text></Text>
-                  <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink }}>{nf(x.gwh, 0)} <Var v={x.vari} /></Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
         </Bloco>
       </Grade>
 
