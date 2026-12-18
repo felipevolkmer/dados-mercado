@@ -204,12 +204,16 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
     <>
       <Grade>
         <Bloco titulo="Indicadores da semana" w={1}>
-          {(['mercado', 'receita'] as const).map(k => (
-            <View key={k} style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
-              <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>{k === 'mercado' ? `Mercado ${Y}` : `Receita tarifária ${Y}`}</Text>
-              <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{t[k]}</Text>
-            </View>
-          ))}
+          <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4', gap: 2 }}>
+            <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Mercado {Y}</Text>
+            <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${S.cfg.un}`}</Text>
+            {M.orcAno != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Orçado ({M.nome}): <Text style={{ color: c.ink, fontWeight: '600' }}>{nf(M.orcAno, 0)} {S.cfg.un}</Text></Text> : null}
+            {M.ano != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Desvio: <Text style={[{ fontWeight: '700' }, tone(M.ano)]}>{pcs(M.ano)}</Text></Text> : null}
+          </View>
+          <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+            <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Receita tarifária {Y}</Text>
+            <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{t.receita}</Text>
+          </View>
         </Bloco>
         <Bloco titulo="O que mudou nesta semana" w={1} extra={S.prev ? <Text style={[st.muted, { fontSize: 12 }]}>vs {fmtD(S.prev.cfg.data)}</Text> : null}
           dica={S.prev ? 'Indicadores que mudaram desde o report anterior. O resto segue sem alteração.' : 'Leitura da semana feita pela equipe.'}>
@@ -255,10 +259,10 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           </View>
           <Chart xml={chDev(S)} />
         </Bloco>
-        <Bloco titulo="Mercado de energia" w={1} dica={`Cenário oficial de mercado faturado${S.merc.aprovado ? ` (${S.merc.aprovado})` : ''}. ${M.ano != null || M.prox != null ? ` Variação em relação ao ${M.nome}.` : ''}`}>
+        <Bloco titulo="Mercado de energia" w={1} dica={`Cenário oficial de mercado faturado${S.merc.aprovado ? ` (${S.merc.aprovado})` : ''}. ${M.ano != null || M.prox != null ? ` Orçado e desvio em relação ao ${M.nome}.` : ''}`}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            <Num l={`${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} sub={M.ano != null ? <><Var v={M.ano * 100} /> vs {M.nome}</> : undefined} big />
-            <Num l={`${Y + 1} · ${S.cfg.un}`} v={nf(S.merc.prox, 0)} sub={M.prox != null ? <><Var v={M.prox * 100} /> vs {M.nome}</> : undefined} big />
+            <Num l={`${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} sub={M.ano != null ? <>orçado {nf(M.orcAno, 0)}  <Var v={M.ano * 100} /></> : undefined} big />
+            <Num l={`${Y + 1} · ${S.cfg.un}`} v={nf(S.merc.prox, 0)} sub={M.prox != null ? <>orçado {nf(M.orcProx, 0)}  <Var v={M.prox * 100} /></> : undefined} big />
           </View>
           {S.cenarios.some(x => x.gwh != null) ? (
             <View style={{ gap: 2 }}>
