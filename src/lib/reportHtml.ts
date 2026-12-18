@@ -159,15 +159,16 @@ ${g.reg.trim() ? `<div class="box${tem && mGd(x => x.reg) ? ' mud' : ''}"><b>Reg
 ${a.obs.trim() ? `<p>${br(a.obs)}</p>` : ''}`;
   const m44 = difere(S, x => x.acl);
 
-  // Contratação e Parcela B
+  // Contratação
   const rs = S.riscos, lim = rs.limite ?? 105, inf = rs.limInf ?? 100, fx = faixaContr(rs.contr, inf, lim);
   const faixa = `faixa regulatória de ${nf(inf, 0)}% a ${nf(lim, 0)}% (Decreto 5.163/2004)`;
   const contrTxt = rs.contr == null ? '' : `${nf(rs.contr, 1)}% em ${Y}, ${fx === 'dentro' ? `dentro da ${faixa}` : `<span class="alerta">${fx === 'acima' ? 'acima' : 'abaixo'} da ${faixa}</span>`}.`;
-  const sec5 = rs.contr == null && rs.pb == null ? '' : `<ul>
-${rs.contr != null ? `<li${difere(S, x => x.riscos.contr) && tem ? ' style="background:#fff6e0"' : ''}><b>Contratação:</b> ${contrTxt}</li>` : ''}
-${rs.pb != null ? `<li${difere(S, x => [x.riscos.pb, x.riscos.pbPeriodo]) && tem ? ' style="background:#fff6e0"' : ''}><b>Parcela B + perdas:</b> ${mm(rs.pb)} ${rs.pb >= 0 ? 'acima' : 'abaixo'} do orçamento${rs.pbPeriodo ? ` (${esc(rs.pbPeriodo)})` : ''}.</li>` : ''}
-</ul>`;
-  const m5 = difere(S, x => ({ ...x.riscos, alertas: null }));
+  const sec5 = rs.contr == null ? '' : `<p>${contrTxt}</p>`;
+  const m5 = difere(S, x => [x.riscos.contr, x.riscos.limInf, x.riscos.limite]);
+
+  // Parcela B
+  const sec6 = rs.pb == null ? '' : `<p>${mm(rs.pb)} ${rs.pb >= 0 ? 'acima' : 'abaixo'} do orçamento${rs.pbPeriodo ? ` (${esc(rs.pbPeriodo)})` : ''}.</p>`;
+  const m6 = difere(S, x => [x.riscos.pb, x.riscos.pbPeriodo]);
 
   const corpo = [
     secao('O que mudou nesta semana', sec1 + sec1b + sec1c),
@@ -175,7 +176,8 @@ ${rs.pb != null ? `<li${difere(S, x => [x.riscos.pb, x.riscos.pbPeriodo]) && tem
     secao('Realizado x projetado', sec3, m3),
     secao('Vetores do mercado', ([['Clima', sec41, m41], ['Economia', sec42, m42], ['Geração distribuída', sec43, m43], ['Migração para o mercado livre', sec44, m44]] as const)
       .filter(x => x[1].trim()).map(([t, corpoSub, m], i) => `<h3>${nSec + 1}.${i + 1} ${t}${okTag(m)}</h3>${corpoSub}`).join('\n')),
-    secao('Contratação e Parcela B', sec5, m5),
+    secao('Contratação', sec5, m5),
+    secao('Parcela B + perdas', sec6, m6),
     secao('Nota metodológica', S.nota.trim() ? `<p class="nota">${br(S.nota)}</p>` : ''),
   ].join('');
 

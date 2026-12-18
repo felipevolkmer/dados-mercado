@@ -27,7 +27,8 @@ const SECS: { id: SecId; t: string; d: string }[] = [
   { id: 'economia', t: '4.2 Economia', d: 'Focus, produção industrial, varejo e serviços: data da divulgação e efeito na projeção.' },
   { id: 'gd', t: '4.3 Geração distribuída', d: 'Potência instalada, energia compensada, saldo de créditos e regulatório.' },
   { id: 'acl', t: '4.4 Mercado livre', d: 'Participação do ACL e migrações do mês.' },
-  { id: 'riscos', t: 'Contratação e Parcela B', d: 'Contratação contra o limite e Parcela B + perdas.' },
+  { id: 'riscos', t: 'Contratação', d: 'Nível de contratação e limites da faixa regulatória.' },
+  { id: 'parcelab', t: 'Parcela B + perdas', d: 'Diferença em relação ao orçamento, no período informado.' },
   { id: 'nota', t: 'Nota e assinatura', d: 'Nota metodológica fixa e assinatura.' },
 ];
 
@@ -114,7 +115,8 @@ export default function Dados() {
           {sec.id === 'economia' && <Economia S={S} set={set} update={update} />}
           {sec.id === 'gd' && <Gd S={S} set={set} />}
           {sec.id === 'acl' && <Acl S={S} set={set} />}
-          {sec.id === 'riscos' && <Riscos S={S} set={set} />}
+          {sec.id === 'riscos' && <Contratacao S={S} set={set} />}
+          {sec.id === 'parcelab' && <ParcelaB S={S} set={set} />}
           {sec.id === 'nota' && (
             <Card style={{ padding: 16, gap: 14 }}>
               <Field box={COL} label="Nota metodológica (fixa, repete em todo report)" value={S.nota} onChange={v => set('nota', v)} multiline />
@@ -157,7 +159,7 @@ function mudouSec(S: ReportState): Record<SecId, boolean> {
     realizado: d(x => [x.carga, x.fat, x.rec, x.cfg.ref]),
     clima: d(x => [x.clima.meses, x.clima.atu, x.clima.atuR, x.clima.hist, x.clima.prevPeriodo, x.clima.prevTexto, x.clima.prevEfeito, x.clima.prevFonte]),
     economia: d(x => x.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito])),
-    gd: d(x => x.gd), acl: d(x => x.acl), riscos: d(x => ({ ...x.riscos, alertas: null })), nota: d(x => [x.nota, x.assin]),
+    gd: d(x => x.gd), acl: d(x => x.acl), riscos: d(x => [x.riscos.contr, x.riscos.limInf, x.riscos.limite]), parcelab: d(x => [x.riscos.pb, x.riscos.pbPeriodo]), nota: d(x => [x.nota, x.assin]),
   };
 }
 
@@ -542,22 +544,27 @@ function Acl({ S, set }: { S: ReportState; set: SetFn }) {
   );
 }
 
-function Riscos({ S, set }: { S: ReportState; set: SetFn }) {
+function Contratacao({ S, set }: { S: ReportState; set: SetFn }) {
   const fx = faixaContr(S.riscos.contr, S.riscos.limInf ?? 100, S.riscos.limite ?? 105);
   return (
-    <>
-      <Card style={{ padding: 16, gap: 14 }}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
-          <NumField label={`Contratação ${S.cfg.ano} (%)`} value={S.riscos.contr} onChange={v => set('riscos.contr', v)} />
-          <NumField label="Limite inferior (%)" value={S.riscos.limInf} d={0} w={120} onChange={v => set('riscos.limInf', v)} />
-          <NumField label="Limite superior (%)" value={S.riscos.limite} d={0} w={120} onChange={v => set('riscos.limite', v)} />
-          <Text style={{ fontFamily: font, fontWeight: '700', paddingBottom: 8, color: fx === 'dentro' ? c.pos : c.neg }}>{fx == null ? '' : fx === 'dentro' ? 'Dentro da faixa' : fx === 'acima' ? 'Acima do limite superior' : 'Abaixo do limite inferior'}</Text>
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-          <NumField label="Parcela B + perdas vs orçamento (R$ mi)" value={S.riscos.pb} onChange={v => set('riscos.pb', v)} w={200} />
-          <Field label="Período (ex.: jan–out/26)" value={S.riscos.pbPeriodo} onChange={v => set('riscos.pbPeriodo', v)} />
-        </View>
-      </Card>
-    </>
+    <Card style={{ padding: 16, gap: 14 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
+        <NumField label={`Contratação ${S.cfg.ano} (%)`} value={S.riscos.contr} onChange={v => set('riscos.contr', v)} />
+        <NumField label="Limite inferior (%)" value={S.riscos.limInf} d={0} w={120} onChange={v => set('riscos.limInf', v)} />
+        <NumField label="Limite superior (%)" value={S.riscos.limite} d={0} w={120} onChange={v => set('riscos.limite', v)} />
+        <Text style={{ fontFamily: font, fontWeight: '700', paddingBottom: 8, color: fx === 'dentro' ? c.pos : c.neg }}>{fx == null ? '' : fx === 'dentro' ? 'Dentro da faixa' : fx === 'acima' ? 'Acima do limite superior' : 'Abaixo do limite inferior'}</Text>
+      </View>
+    </Card>
+  );
+}
+
+function ParcelaB({ S, set }: { S: ReportState; set: SetFn }) {
+  return (
+    <Card style={{ padding: 16 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
+        <NumField label="Parcela B + perdas vs orçamento (R$ mi)" value={S.riscos.pb} onChange={v => set('riscos.pb', v)} w={200} />
+        <Field label="Período (ex.: jan–out/26)" value={S.riscos.pbPeriodo} onChange={v => set('riscos.pbPeriodo', v)} />
+      </View>
+    </Card>
   );
 }

@@ -9,7 +9,7 @@ import { HtmlView } from './HtmlView';
 
 const SEC_NAMES: Record<string, string> = {
   cabecalho: 'Cabeçalho', mudou: 'Leitura da semana', premissas: 'Premissas', realizado: 'Realizado x projetado', clima: 'Clima', economia: 'Economia',
-  gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Contratação e Parcela B', nota: 'Nota',
+  gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Contratação', parcelab: 'Parcela B + perdas', nota: 'Nota',
 };
 
 export function Paper({ S }: { S: ReportState }) {

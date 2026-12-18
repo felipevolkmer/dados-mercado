@@ -19,7 +19,8 @@ const SECS = [
   { id: 'economia', t: 'Economia', d: 'Premissas dos indicadores. Use o mesmo nome do indicador no relatório para que a comparação seja automática.' },
   { id: 'gd', t: 'Geração distribuída', d: 'Potência, energia compensada, saldo de créditos e tarifa B1.' },
   { id: 'acl', t: 'Mercado livre', d: 'Participação do ACL e migrações por mês.' },
-  { id: 'contratacao', t: 'Contratação e Parcela B', d: 'Nível de contratação, limites regulatórios e Parcela B + perdas.' },
+  { id: 'contratacao', t: 'Contratação', d: 'Nível de contratação e limites regulatórios.' },
+  { id: 'parcelab', t: 'Parcela B + perdas', d: 'Parcela B + perdas em relação ao orçamento.' },
   { id: 'premissas', t: 'Premissas (texto)', d: 'Premissas descritas em texto. Quando o valor no relatório for diferente, aparece como “alterada vs V0”.' },
 ] as const;
 type SecId = typeof SECS[number]['id'];
@@ -253,8 +254,12 @@ function Editor({ d, podeEditar, narrow, onSalvar, onAprovar, onReabrir }: {
                   <NumField label={`Contratação ${Y} (%)`} value={S.riscos.contr} onChange={v => set('riscos.contr', v)} />
                   <NumField label="Limite inferior (%)" value={S.riscos.limInf} d={0} w={120} onChange={v => set('riscos.limInf', v)} />
                   <NumField label="Limite superior (%)" value={S.riscos.limite} d={0} w={120} onChange={v => set('riscos.limite', v)} />
-                  <NumField label="Parcela B + perdas vs orçamento (R$ mi)" value={S.riscos.pb} w={220} onChange={v => set('riscos.pb', v)} />
                 </View>
+              </Card>
+            )}
+            {sec === 'parcelab' && (
+              <Card style={{ padding: 16 }}>
+                <NumField label="Parcela B + perdas vs orçamento (R$ mi)" value={S.riscos.pb} w={220} onChange={v => set('riscos.pb', v)} />
               </Card>
             )}
             {sec === 'premissas' && (
