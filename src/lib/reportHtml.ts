@@ -120,7 +120,7 @@ ${imgs.length ? `<figure><div class="maps">${imgs.map(i => `<div>${esc(i.l)}<img
   const m41 = difere(S, x => [x.clima.meses, x.clima.atu, x.clima.atuR, x.clima.hist]) || mPrev;
 
   // 4.2 Economia
-  const sec42 = `<table class="t"><tr><th>Indicador</th><th style="text-align:right">SC</th><th style="text-align:right">Brasil</th><th>Divulgação</th><th>Efeito na projeção</th><th>Mexe na projeção?</th></tr>${S.eco.map((e, i) => `<tr${trc(difere(S, x => x.eco[i] && [x.eco[i].nome, x.eco[i].sc, x.eco[i].br, x.eco[i].divulgacao, x.eco[i].efeito]))}><td>${esc(e.nome)}</td><td class="n">${vz(e.sc)}</td><td class="n">${vz(e.br)}</td><td>${vz(e.divulgacao)}</td><td>${vz(e.efeito)}</td><td>${e.mexe === 'sim' ? '<b>Sim</b>' : e.mexe === 'nao' ? 'Não' : '–'}</td></tr>`).join('')}</table>`;
+  const sec42 = `<table class="t"><tr><th>Indicador</th><th style="text-align:right">SC</th><th style="text-align:right">Brasil</th><th>Divulgação</th><th>Efeito na projeção</th></tr>${S.eco.map((e, i) => `<tr${trc(difere(S, x => x.eco[i] && [x.eco[i].nome, x.eco[i].sc, x.eco[i].br, x.eco[i].divulgacao, x.eco[i].efeito]))}><td>${esc(e.nome)}</td><td class="n">${vz(e.sc)}</td><td class="n">${vz(e.br)}</td><td>${vz(e.divulgacao)}</td><td>${vz(e.efeito)}</td></tr>`).join('')}</table>`;
   const sec42b = S.focus ? `<p class="leg">${esc(textoFocus(S))}</p>` : '';
   const m42 = difere(S, x => x.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito]));
 

@@ -37,7 +37,7 @@ function abas(S: ReportState): Aba[] {
       ['Período da previsão', S.clima.prevPeriodo], ['Previsão', S.clima.prevTexto], ['Efeito estimado (GWh)', S.clima.prevEfeito], ['Fonte / data', S.clima.prevFonte],
       ['Anos no histórico', S.clima.n], ['Início do histórico', S.clima.ini],
     ]),
-    { nome: 'Economia', larguras: [36, 12, 12, 14, 24, 14], linhas: [['Indicador', 'SC', 'Brasil', 'Divulgação', 'Efeito na projeção', 'Mexe na projeção? (Sim/Não)'], ...S.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito, snaTxt(e.mexe)])] },
+    { nome: 'Economia', larguras: [36, 12, 12, 14, 24], linhas: [['Indicador', 'SC', 'Brasil', 'Divulgação', 'Efeito na projeção'], ...S.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito])] },
     kv('GD', [
       ['Potência instalada (MW)', S.gd.mw], ['Acréscimo no mês (MW)', S.gd.mwMes], ['Energia compensada no mês (GWh)', S.gd.comp], ['Energia compensada projetada (GWh)', S.gd.compProj],
       ['Saldo de créditos (MWh)', S.gd.saldo], ['Tarifa B1 sem tributos (R$/kWh)', S.gd.tarifa], ['Efeito sobre o mercado faturado (GWh)', S.gd.efeito], ['Regulatório', S.gd.reg],

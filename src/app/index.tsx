@@ -11,7 +11,6 @@ import { textoFocus } from '@/lib/focus';
 import { chClima, chDev, chDonut, chGauge, chPar } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
-import { Tag } from '@/components/Meta';
 import { Avisos } from '@/components/ListaRelatorios';
 
 export default function Painel() {
@@ -166,7 +165,6 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Icone tipo={tipo} size={36} />
                     <Text numberOfLines={2} style={{ flex: 1, fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink, lineHeight: 17 }}>{e.nome}</Text>
-                    {e.mexe === 'sim' ? <Tag fg="#fff" bg="#f2a516">mexe</Tag> : null}
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
                     <View>
