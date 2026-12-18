@@ -54,7 +54,7 @@ export default function RelatorioLayout() {
                 {meta.origem === 'relatorio' ? <Tag fg={c.navy} bg="#e8eef4">v{vendoVersao ?? meta.versaoAtual}</Tag> : <Tag fg={c.mute} bg={c.surf2}>formato antigo</Tag>}
               </View>
               <Text style={[st.muted, { fontSize: 13 }]}>
-                emissão {fmtD(S.cfg.data)} · dados até {fmtD(S.cfg.dataBase)}{meta.semana && meta.status !== 'enviado' ? ` · prazo ${fmtD(quintaDe(meta.semana))}` : ''}{meta.automatico ? ' · aberto automaticamente' : ''}
+                emissão {fmtD(S.cfg.data)}{meta.semana && meta.status !== 'enviado' ? ` · prazo ${fmtD(quintaDe(meta.semana))}` : ''}{meta.automatico ? ' · aberto automaticamente' : ''}
               </Text>
               <Text style={[st.muted, { fontSize: 12.5 }]}>
                 Criado por {quemFoi(meta.createdBy, user?.uid)} {quando(meta.createdAt)} · Última modificação por {quemFoi(meta.updatedBy, user?.uid)} {quando(meta.updatedAt)}

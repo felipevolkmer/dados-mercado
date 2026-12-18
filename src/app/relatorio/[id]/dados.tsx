@@ -152,7 +152,7 @@ export default function Dados() {
 function mudouSec(S: ReportState): Record<SecId, boolean> {
   const d = (f: (x: PrevSnap) => unknown) => difere(S, f);
   return {
-    cabecalho: d(x => x.cfg.dataBase),
+    cabecalho: d(x => x.cfg.titulo),
     mudou: mudancas(S).length > 0,
     premissas: premissasTodas(S).some(p => premissaMudou(S, p)) || d(x => x.cenarios),
     realizado: d(x => [x.carga, x.fat, x.rec, x.cfg.ref]),
@@ -223,7 +223,6 @@ function Cabecalho({ S, set }: { S: ReportState; set: SetFn }) {
       <Card style={{ padding: 16, gap: 14 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
           <DateField label="Data do report (emissão)" value={S.cfg.data} onChange={v => set('cfg.data', v)} style={{ flexBasis: 170 }} />
-          <DateField label="Dados atualizados até" value={S.cfg.dataBase} onChange={v => set('cfg.dataBase', v)} style={{ flexBasis: 170 }} />
           <Field label="Ano de referência" value={String(S.cfg.ano)} inputMode="numeric" onChange={v => { const n = parseInt(v, 10); if (n > 1999 && n < 2100) set('cfg.ano', n); }} box={{ flexBasis: 120 }} />
         </View>
         <View style={{ gap: 4 }}>
@@ -341,7 +340,7 @@ function Realizado({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
   return (
     <>
       <Card style={{ padding: 16, gap: 14 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga diária – acumulado do mês até {fmtD(S.cfg.dataBase)}</Text>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga diária – acumulado do mês até {fmtD(S.cfg.data)}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
           <NumField label="Projetada (MWh)" value={S.carga.proj} d={0} onChange={v => set('carga.proj', v)} />
           <NumField label="Realizada (MWh)" value={S.carga.real} d={0} onChange={v => set('carga.real', v)} />

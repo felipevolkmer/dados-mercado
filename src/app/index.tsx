@@ -47,7 +47,7 @@ export default function Painel() {
             <Text style={{ fontFamily: font, fontSize: 13.5, color: '#cfdbe7' }}>{nome ? `Olá, ${nome}` : 'Bem-vindo'} · Diretoria de Regulação</Text>
             <Text style={{ fontFamily: font, fontSize: narrow ? 24 : 30, fontWeight: '700', color: '#fff' }}>Painel de mercado</Text>
             <Text style={{ fontFamily: font, fontSize: 13.5, color: '#cfdbe7' }}>
-              {atual ? `${nomeRel(atual)}${pronto?.cfg.dataBase ? ` · dados até ${fmtD(pronto.cfg.dataBase)}` : ''}` : 'Nenhum report ainda'}
+              {atual ? nomeRel(atual) : 'Nenhum report ainda'}
               {atual && atual.status !== 'enviado' ? ` · ${STATUS_REL[atual.status].l.toLowerCase()}` : ''}
             </Text>
           </View>

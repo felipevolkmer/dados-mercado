@@ -33,6 +33,7 @@ export interface Marco { data: string; evento: string; relevancia: string }
 export interface MapaImg { l: string; src: string }
 
 export interface ReportState {
+  /** dataBase: campo antigo ("dados atualizados até"); hoje vale sempre a data do report (cfg.data). */
   /** tipo e numero formam o nome: semana do ano (semanal) ou sequência do ano (extraordinário). */
   cfg: { titulo: string; tipo: TipoRel; numero: N; serieAno: number; data: string; dataBase: string; ano: number; ref: number; un: string };
   semaforo: { mercado: Sem; receita: Sem; contratacao: Sem };
@@ -213,7 +214,7 @@ export function indicadores(S: PrevSnap): Indicador[] {
     { id: 'desvio', nome: `Desvio de receita tarifária ${Y}`, txt: C.totOrc ? mm(C.desv) : '', n: C.totOrc ? Math.round(C.desv) : null, un: 'R$ mi' },
     { id: 'realizado-ate', nome: 'Receita realizada até', txt: `${mes}/${yy(Y)}`, n: null, un: '' },
     { id: 'contratacao', nome: `Contratação ${Y}`, txt: S.riscos.contr == null ? '' : `${nf(S.riscos.contr, 1)}%`, n: S.riscos.contr, un: 'p.p.' },
-    { id: 'carga', nome: 'Carga diária (acumulado do mês)', txt: C.cargaDesv == null ? '' : `${pcs(C.cargaDesv)} vs projetado · até ${fmtD(S.cfg.dataBase)}`, n: C.cargaDesv == null ? null : Math.round(C.cargaDesv * 1000) / 10, un: 'p.p.' },
+    { id: 'carga', nome: 'Carga diária (acumulado do mês)', txt: C.cargaDesv == null ? '' : `${pcs(C.cargaDesv)} vs projetado`, n: C.cargaDesv == null ? null : Math.round(C.cargaDesv * 1000) / 10, un: 'p.p.' },
     { id: 'faturado', nome: `Mercado faturado ${S.fat.mes}`.trim(), txt: C.fatDesv == null ? '' : `${pcs(C.fatDesv)} vs projetado`, n: C.fatDesv == null ? null : Math.round(C.fatDesv * 1000) / 10, un: 'p.p.' },
     { id: 'clima-prev', nome: 'Previsão climática', txt: [S.clima.prevPeriodo, S.clima.prevTexto].filter(Boolean).join(': '), n: null, un: '' },
     ...S.eco.filter(e => e.nome).map((e, i) => ({ id: `eco-${i}-${e.nome}`, nome: e.nome, txt: [e.sc && `SC ${e.sc}`, e.br && `BR ${e.br}`].filter(Boolean).join(' · '), n: null, un: '' })),
@@ -258,7 +259,6 @@ export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' 
 export function missing(S: ReportState): Record<SecId, number> {
   const r = S.cfg.ref, C = calc(S);
   const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, marcos: 0, nota: 0 };
-  if (!S.cfg.dataBase) m.cabecalho++;
   if (!S.mudou.bullets.some(b => b.trim())) m.mudou++;
   [S.merc.ano, S.merc.prox].forEach(v => { if (v == null) m.premissas++; });
   S.premissas.forEach(p => { if (!p.valor) m.premissas++; });
