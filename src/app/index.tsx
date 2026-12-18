@@ -5,7 +5,7 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
-import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
+import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, periodoRealizado, sg } from '@/lib/model';
 import { compararV0, nomeV0 } from '@/lib/v0';
 import { textoFocus } from '@/lib/focus';
 import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
@@ -314,10 +314,10 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
       </Grade>
 
       <Grade>
-        <Bloco titulo="Realizado x projetado" w={3} dica={`Carga acumulada no ano, de janeiro até ${fmtD(S.cfg.data)}, e mercado faturado só no último mês, contra a projeção do cenário oficial.`}>
+        <Bloco titulo="Realizado x projetado" w={3} dica={`Carga acumulada de ${periodoRealizado(S)} (último mês realizado) e mercado faturado só no último mês, contra a projeção do cenário oficial.`}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 32, rowGap: 12 }}>
             <View style={{ flexBasis: 280, flexGrow: 1, maxWidth: 560, gap: 6 }}>
-              <Text style={[st.muted, { fontSize: 12 }]}>Carga acumulada em {Y} (GWh) · <Text style={[{ fontWeight: '700' }, tone(K.cargaDesv)]}>{K.cargaDesv == null ? '–' : pcs(K.cargaDesv)}</Text></Text>
+              <Text style={[st.muted, { fontSize: 12 }]}>Carga acumulada jan–{MS[S.cfg.ref - 1].toLowerCase()}/{String(Y).slice(2)} (GWh) · <Text style={[{ fontWeight: '700' }, tone(K.cargaDesv)]}>{K.cargaDesv == null ? '–' : pcs(K.cargaDesv)}</Text></Text>
               <Chart xml={chPar([{ l: 'Projetada', v: S.carga.proj, cor: '#9fb3c8' }, { l: 'Realizada', v: S.carga.real, cor: '#24476b' }], v => nf(v, 0))} />
             </View>
             <View style={{ flexBasis: 280, flexGrow: 1, maxWidth: 560, gap: 6 }}>

@@ -191,6 +191,8 @@ export function cabecalhoTxt(S: ReportState) {
 }
 
 /** Premissas automáticas (cenário oficial e receita) seguidas das premissas editáveis. */
+/** Período realizado do ano: "janeiro a novembro de 2026" (até o último mês realizado do report). */
+export const periodoRealizado = (S: PrevSnap) => `${S.cfg.ref > 1 ? 'janeiro a ' : ''}${MF[S.cfg.ref - 1]} de ${S.cfg.ano}`;
 export function premissasTodas(S: PrevSnap & { v0?: V0Snap | null }): Premissa[] {
   const C = calc(S), Y = S.cfg.ano, u = S.cfg.un;
   const M = mercVsV0(S);

@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, sg, yy,
+  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy,
   faixaContr,
 } from '@/lib/model';
 import { textoFocus } from '@/lib/focus';
@@ -341,7 +341,7 @@ function Realizado({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
   return (
     <>
       <Card style={{ padding: 16, gap: 14 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga – acumulado do ano, de janeiro até {fmtD(S.cfg.data)}</Text>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga – acumulado de {periodoRealizado(S)}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
           <NumField label="Projetada (GWh)" value={S.carga.proj} d={0} onChange={v => set('carga.proj', v)} />
           <NumField label="Realizada (GWh)" value={S.carga.real} d={0} onChange={v => set('carga.real', v)} />

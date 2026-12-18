@@ -101,7 +101,7 @@ ${S.cenarios.some(c => c.gwh != null) ? `<h3>Histórico de cenários – mercado
   const mCarga = difere(S, x => x.carga), mFat = difere(S, x => x.fat), mRec = difere(S, x => [x.rec, x.cfg.ref]);
   const per = `jan–${MS[r - 1].toLowerCase()}/${yy(Y)}`;
   const sec3 = `<table class="t"><tr><th>Métrica</th><th style="text-align:right">Projetado</th><th style="text-align:right">Realizado</th><th style="text-align:right">Desvio</th><th></th></tr>
-<tr${trc(mCarga)}><td>Carga ${Y} – acumulado do ano até ${esc(fmtD(S.cfg.data))} (GWh)</td><td class="n">${n0(S.carga.proj)}</td><td class="n">${n0(S.carga.real)}</td><td class="n">${dev(C.cargaDesv)}</td><td>${mudouTag(mCarga)}</td></tr>
+<tr${trc(mCarga)}><td>Carga acumulada ${per} (GWh)</td><td class="n">${n0(S.carga.proj)}</td><td class="n">${n0(S.carga.real)}</td><td class="n">${dev(C.cargaDesv)}</td><td>${mudouTag(mCarga)}</td></tr>
 <tr${trc(mFat)}><td>Mercado faturado ${esc(S.fat.mes)} (${esc(u)})</td><td class="n">${n0(S.fat.proj)}</td><td class="n">${n0(S.fat.real)}</td><td class="n">${dev(C.fatDesv)}</td><td>${mudouTag(mFat)}</td></tr>
 <tr${trc(mFat)}><td>Dias faturados – ${esc(S.fat.mes || 'último mês')}</td><td class="n">${n0(S.fat.diasProj, 1)}</td><td class="n">${n0(S.fat.diasReal, 1)}</td><td class="n">${S.fat.diasProj != null && S.fat.diasReal != null ? sg(S.fat.diasReal - S.fat.diasProj) + nf(Math.abs(S.fat.diasReal - S.fat.diasProj), 1) : '–'}</td><td></td></tr>
 <tr${trc(mRec)}><td>Receita tarifária ${per} (R$ mi)</td><td class="n">${C.orcYtd ? nf(C.orcYtd, 1) : '–'}</td><td class="n">${C.realYtd ? nf(C.realYtd, 1) : '–'}</td><td class="n">${C.orcYtd ? `<span class="${C.ytd >= 0 ? 'pos' : 'neg'}">${mm(C.ytd, 1)}</span>` : '–'}</td><td>${mudouTag(mRec)}</td></tr></table>
