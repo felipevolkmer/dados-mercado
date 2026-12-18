@@ -108,7 +108,7 @@ function lineCh(series: Serie[], labels: string[], o2: { W?: number; H?: number;
 export const chClima = (S: ReportState, painel?: Tam) => {
   const c = S.clima;
   return lineCh(
-    [{ v: c.hist, c: '#9a9a9a', dash: true }, { v: c.ant, c: '#1f3f99', lab: c.antR.map(v => (v == null ? null : ord(v))) }, { v: c.atu, c: '#e02424', lab: c.atuR.map(v => (v == null ? null : ord(v))) }],
+    [{ v: c.hist, c: '#9a9a9a', dash: true }, { v: c.atu, c: '#e02424', lab: c.atuR.map(v => (v == null ? null : ord(v))) }],
     MS.map(m => m.toUpperCase()),
     { yl: 'Sensação térmica média (°C)', rankLbl: true, l: 52, smooth: true, zero: true, W: painel?.W, H: painel?.H ?? 330 },
   );

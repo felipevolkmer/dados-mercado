@@ -300,7 +300,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
         <Bloco titulo="Clima" w={3}>
           <Text style={{ fontFamily: font, fontSize: 13.5, fontWeight: '600', color: c.navy }}>Sensação térmica média – Santa Catarina</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4 }}>
-            {([['Média histórica', '#9a9a9a', true, S.clima.hist], [String(Y - 1), '#1f3f99', false, S.clima.ant], [String(Y), '#e02424', false, S.clima.atu]] as const).filter(x => x[3].some(v => v != null)).map(([l, cor, dash]) => (
+            {([['Média histórica', '#9a9a9a', true, S.clima.hist], [String(Y), '#e02424', false, S.clima.atu]] as const).filter(x => x[3].some(v => v != null)).map(([l, cor, dash]) => (
               <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
                 <View style={{ width: 24, borderTopWidth: 3, borderColor: cor, borderStyle: dash ? 'dashed' : 'solid' }} />
                 <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink }}>{l}</Text>

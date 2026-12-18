@@ -401,7 +401,7 @@ function Realizado({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
 }
 
 function Clima({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
-  const Y = S.cfg.ano, keys = [['hist', 1], ['ant', 1], ['antR', 0], ['atu', 1], ['atuR', 0]] as const;
+  const Y = S.cfg.ano, keys = [['hist', 1], ['atu', 1], ['atuR', 0]] as const;
   const cols = keys.map(([k]) => MS.map((_, i) => `clima.${k}.${i}`));
   const paste = (r0: number, c0: number) => (rows: string[][]) => update(d => rows.forEach((row, i) => row.forEach((cell, j) => { const p = cols[c0 + j]?.[r0 + i]; if (p) setPath(d, p, parseNum(cell)); })));
   const [err, setErr] = useState('');
@@ -450,7 +450,7 @@ function Clima({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }
         </View>
         <ScrollView horizontal>
           <View>
-            <Row><Th w={50} left>Mês</Th><Th w={84}>Histórico</Th><Th w={84}>{Y - 1}</Th><Th w={64}>Rank</Th><Th w={84}>{Y}</Th><Th w={64}>Rank</Th></Row>
+            <Row><Th w={50} left>Mês</Th><Th w={84}>Histórico</Th><Th w={84}>{Y}</Th><Th w={64}>Rank</Th></Row>
             {MS.map((m, i) => (
               <Row key={m}>
                 <Text style={{ width: 50, fontFamily: font, fontSize: 14 }}>{m}</Text>
