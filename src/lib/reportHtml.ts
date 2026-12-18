@@ -184,7 +184,7 @@ ${a.obs.trim() ? `<p>${br(a.obs)}</p>` : ''}`;
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(nome)}</title><style>${CSS}</style></head><body>
 <table class="pg"><thead><tr><td><div class="hdr"><img src="${LOGO_CELESC}" alt="Celesc"><div><b>Diretoria de Regulação</b>${esc(nome)}</div></div></td></tr></thead><tbody><tr><td>
 <h1>${esc(S.cfg.titulo)}</h1>
-<p class="sub"><b>${esc(nome)}</b> · Dados atualizados até ${esc(fmtD(S.cfg.data))}</p>
+<p class="sub"><b>${esc(nome)}</b></p>
 ${sem ? `<div class="sem">${sem}</div>` : ''}
 ${tem ? '<p class="leg">Linhas em amarelo mudaram desde o report anterior.</p>' : ''}
 ${corpo}${S.assin.nome ? `<div class="ass"><b>${esc(S.assin.nome)}</b><span>${esc(S.assin.cargo)}</span></div>` : ''}
