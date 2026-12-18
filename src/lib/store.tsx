@@ -14,6 +14,7 @@ import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { ReportState, TipoRel, emptyState, cleanState, cleanV0Snap, calc, mesclarEdicao, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
+import { comFocus } from './focus';
 import { MODELO_PADRAO, MODELOS } from '@/modelos';
 import { aplicarV0, v0Desatualizado } from './v0';
 
@@ -306,8 +307,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const estadoDe = useCallback(async (r: Relatorio): Promise<ReportState> => {
     if (r.origem !== 'relatorio') return cleanState(r.state);
     const st = comNome(await versaoState(r.id, r.versaoAtual), r);
-    // Enviado fica como foi aprovado; os demais usam sempre o V0 aprovado mais recente.
-    return r.status === 'enviado' ? st : (await comV0(st)).st;
+    // Enviado fica como foi aprovado; os demais usam sempre o V0 aprovado e o Focus mais recentes.
+    return r.status === 'enviado' ? st : comFocus((await comV0(st)).st);
   }, []);
 
   /** Abre um relatório. Se houver edição minha em andamento nele, retoma de onde parei. */
@@ -348,6 +349,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const x = await comV0(st);
       if (x.mudou) { st = x.st; alt = true; }
     }
+    if (mt.status !== 'enviado') st = await comFocus(st);
     definir(r, st, b, alt);
     setMesclada(info);
     if (info) gravarDraft(st, true);

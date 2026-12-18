@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
 import { compararV0, nomeV0 } from '@/lib/v0';
+import { textoFocus } from '@/lib/focus';
 import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
@@ -371,7 +372,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
       </Grade>
 
       <Grade>
-        <Bloco titulo="Economia" w={3} dica="Últimas divulgações dos indicadores que mexem na projeção de mercado: atividade em SC e no Brasil e expectativas do Focus (BCB).">
+        <Bloco titulo="Economia" w={3} dica={`Últimas divulgações dos indicadores que mexem na projeção de mercado: atividade em SC e no Brasil e expectativas do Focus (BCB). ${textoFocus(S)}`.trim()}>
           <Economia eco={S.eco} />
         </Bloco>
       </Grade>

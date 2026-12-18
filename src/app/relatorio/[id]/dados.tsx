@@ -9,6 +9,7 @@ import {
   MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, sg, yy,
   faixaContr,
 } from '@/lib/model';
+import { textoFocus } from '@/lib/focus';
 import { chClima, chDev } from '@/lib/charts';
 import { gerarPlanilha, lerPlanilha } from '@/lib/planilha';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
@@ -484,6 +485,7 @@ function Clima({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }
 function Economia({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
   return (
     <Card style={{ padding: 16, gap: 10 }}>
+      {S.focus ? <Text style={[st.muted, { fontSize: 13 }]}>{textoFocus(S)} As linhas do Focus são preenchidas sozinhas, com dados do Banco Central, toda quinta-feira às 20h.</Text> : null}
       {S.eco.map((e, i) => (
         <View key={i} style={[{ gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: c.line }, difere(S, x => x.eco[i] && [x.eco[i].nome, x.eco[i].sc, x.eco[i].br, x.eco[i].divulgacao, x.eco[i].efeito]) && { backgroundColor: '#fff6e0', borderColor: '#f3d08a' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -491,10 +493,16 @@ function Economia({ S, set, update }: { S: ReportState; set: SetFn; update: UpdF
             <Remover onPress={() => update(d => { d.eco.splice(i, 1); })} />
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <TextCell w={110} value={e.sc} placeholder="SC (ex.: –8,1%)" onChange={v => set(`eco.${i}.sc`, v)} />
-            <TextCell w={110} value={e.br} placeholder="Brasil" onChange={v => set(`eco.${i}.br`, v)} />
-            <TextCell w={120} value={e.divulgacao} placeholder="Divulgação" onChange={v => set(`eco.${i}.divulgacao`, v)} />
-            <TextCell value={e.efeito} placeholder="Efeito na projeção" onChange={v => set(`eco.${i}.efeito`, v)} />
+            {S.focus?.nomes.includes(e.nome) ? (
+              <Text style={{ fontFamily: font, fontSize: 14, color: c.ink, paddingVertical: 6 }}><Text style={{ fontWeight: '700' }}>{e.br}</Text> · pesquisa de {e.divulgacao}{e.efeito ? ` · ${e.efeito}` : ''}<Text style={{ color: c.mute }}> · automático (BCB)</Text></Text>
+            ) : (
+              <>
+                <TextCell w={110} value={e.sc} placeholder="SC (ex.: –8,1%)" onChange={v => set(`eco.${i}.sc`, v)} />
+                <TextCell w={110} value={e.br} placeholder="Brasil" onChange={v => set(`eco.${i}.br`, v)} />
+                <TextCell w={120} value={e.divulgacao} placeholder="Divulgação" onChange={v => set(`eco.${i}.divulgacao`, v)} />
+                <TextCell value={e.efeito} placeholder="Efeito na projeção" onChange={v => set(`eco.${i}.efeito`, v)} />
+              </>
+            )}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
             <Text style={st.lbl}>Mexe na projeção?</Text>

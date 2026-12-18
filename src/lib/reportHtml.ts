@@ -8,6 +8,7 @@ import {
 import { chRec, chDev, chClima } from './charts';
 import { LOGO_CELESC } from './logoCelesc';
 import { compararV0, nomeV0 } from './v0';
+import { textoFocus } from './focus';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const br = (s: string) => esc(s).replace(/\n/g, '<br>');
@@ -120,6 +121,7 @@ ${imgs.length ? `<figure><div class="maps">${imgs.map(i => `<div>${esc(i.l)}<img
 
   // 4.2 Economia
   const sec42 = `<table class="t"><tr><th>Indicador</th><th style="text-align:right">SC</th><th style="text-align:right">Brasil</th><th>Divulgação</th><th>Efeito na projeção</th><th>Mexe na projeção?</th></tr>${S.eco.map((e, i) => `<tr${trc(difere(S, x => x.eco[i] && [x.eco[i].nome, x.eco[i].sc, x.eco[i].br, x.eco[i].divulgacao, x.eco[i].efeito]))}><td>${esc(e.nome)}</td><td class="n">${vz(e.sc)}</td><td class="n">${vz(e.br)}</td><td>${vz(e.divulgacao)}</td><td>${vz(e.efeito)}</td><td>${e.mexe === 'sim' ? '<b>Sim</b>' : e.mexe === 'nao' ? 'Não' : '–'}</td></tr>`).join('')}</table>`;
+  const sec42b = S.focus ? `<p class="leg">${esc(textoFocus(S))}</p>` : '';
   const m42 = difere(S, x => x.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito]));
 
   // 4.3 GD
@@ -166,7 +168,7 @@ ${h2('2. Premissas vigentes', premM.some(Boolean) || difere(S, x => x.cenarios))
 ${h2('3. Realizado x projetado', m3)}${sec3}
 <h2>4. Vetores do mercado</h2>
 <h3>4.1 Clima${tem && !m41 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec41}
-<h3>4.2 Economia${tem && !m42 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec42}
+<h3>4.2 Economia${tem && !m42 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec42}${sec42b}
 <h3>4.3 Geração distribuída${tem && !m43 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec43}
 <h3>4.4 Migração para o mercado livre${tem && !m44 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec44}
 ${h2('5. Impactos e riscos', m5)}${sec5}

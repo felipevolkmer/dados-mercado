@@ -51,6 +51,8 @@ export interface ReportState {
   /** Seção 4.1. */
   clima: { n: number; ini: number; hist: N[]; ant: N[]; antR: N[]; atu: N[]; atuR: N[]; meses: MesClima[]; prevPeriodo: string; prevTexto: string; prevEfeito: N; prevFonte: string; imgs: MapaImg[] };
   eco: LinhaEco[];
+  /** Linhas preenchidas pelo Focus (BCB): quinta da atualização, data da pesquisa e nomes dos indicadores. */
+  focus: { em: string; base: string; nomes: string[] } | null;
   gd: { mw: N; mwMes: N; comp: N; compProj: N; saldo: N; tarifa: N; efeito: N; reg: string };
   acl: { part: N; partAnt: N; ucs: N; gwh: N; obs: string };
   riscos: { contr: N; limInf: N; limite: N; pb: N; pbPeriodo: string; alertas: Alerta[] };
@@ -92,6 +94,7 @@ export function emptyState(): ReportState {
     rec: { orc: nul(12), real: nul(12), proj: nul(12), obs: '' },
     clima: { n: 27, ini: 2000, hist: nul(12), ant: nul(12), antR: nul(12), atu: nul(12), atuR: nul(12), meses: [], prevPeriodo: '', prevTexto: '', prevEfeito: null, prevFonte: '', imgs: [{ l: '', src: '' }, { l: '', src: '' }, { l: '', src: '' }] },
     eco: ECO_PADRAO.map(nome => ({ nome, sc: '', br: '', divulgacao: '', efeito: '', mexe: '' })),
+    focus: null,
     gd: { mw: null, mwMes: null, comp: null, compProj: null, saldo: null, tarifa: null, efeito: null, reg: '' },
     acl: { part: null, partAnt: null, ucs: null, gwh: null, obs: '' },
     riscos: { contr: null, limInf: 100, limite: 105, pb: null, pbPeriodo: '', alertas: [] },
@@ -320,6 +323,7 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
     imgs: [0, 1, 2].map(k => { const im = (cl.imgs || [])[k] || {}; return { l: str(im.l, 80), src: comImagens && IMGRE.test(str(im.src, 600000)) ? str(im.src, 600000) : '' }; }),
   };
   if (Array.isArray(st.eco)) b.eco = arr(st.eco, e => ({ nome: str(e.nome, 120), sc: str(e.sc, 40), br: str(e.br, 40), divulgacao: str(e.divulgacao, 40), efeito: str(e.efeito, 120), mexe: sna(e.mexe) }), 20);
+  b.focus = st.focus?.em ? { em: str(st.focus.em, 10), base: str(st.focus.base, 10), nomes: (Array.isArray(st.focus.nomes) ? st.focus.nomes : []).slice(0, 20).map((x: unknown) => str(x, 120)) } : null;
   const g = st.gd || {};
   b.gd = { mw: num(g.mw), mwMes: num(g.mwMes), comp: num(g.comp), compProj: num(g.compProj), saldo: num(g.saldo), tarifa: num(g.tarifa), efeito: num(g.efeito), reg: str(g.reg) };
   const a = st.acl || {};
@@ -363,7 +367,7 @@ export const emptyNums = nul;
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const SECAO_L: Record<string, string> = {
   cfg: 'Cabeçalho', semaforo: 'Semáforo', mudou: 'O que mudou', merc: 'Mercado', premissas: 'Premissas', cenarios: 'Cenários',
-  carga: 'Realizado x projetado', fat: 'Realizado x projetado', rec: 'Receita tarifária', clima: 'Clima', eco: 'Economia',
+  carga: 'Realizado x projetado', fat: 'Realizado x projetado', rec: 'Receita tarifária', clima: 'Clima', eco: 'Economia', focus: 'Economia',
   gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Impactos e riscos', marcos: 'Próximos marcos', nota: 'Nota metodológica', assin: 'Assinatura',
 };
 function mescla(base: any, meu: any, deles: any, prefere: 'meu' | 'deles', caminho: string, conflitos: Set<string>): any {
