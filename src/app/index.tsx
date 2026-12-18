@@ -193,6 +193,35 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
   );
 }
 
+/** A mesma tabela da seção 4.1 do relatório; no celular, cada mês vira um bloco. */
+function TabelaClima({ S, narrow }: { S: ReportState; narrow: boolean }) {
+  const cols = ['Sensação térmica vs média', `Ranking (${S.clima.n} anos)`, 'Efeito no mercado'], meses = S.clima.meses.filter(m => m.mes.trim());
+  if (!meses.length) return null;
+  const cel = { fontFamily: font, fontSize: 13, color: c.ink }, cab = { fontFamily: font, fontSize: 12.5, fontWeight: '600' as const, color: '#fff' };
+  return (
+    <View style={{ marginTop: 4 }}>
+      {!narrow ? (
+        <View style={{ flexDirection: 'row', gap: 12, backgroundColor: c.navy, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 10 }}>
+          <Text style={[cab, { flex: 1.1 }]}>Mês</Text>{cols.map((l, i) => <Text key={l} style={[cab, { flex: i === 2 ? 2 : 1.2 }]}>{l}</Text>)}
+        </View>
+      ) : null}
+      {meses.map((m, k) => {
+        const v = [m.sensacao, m.ranking, m.efeito];
+        return narrow ? (
+          <View key={k} style={{ paddingVertical: 8, gap: 2, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+            <Text style={[cel, { fontSize: 13.5, fontWeight: '700' }]}>{m.mes}</Text>
+            {v.map((x, i) => (x.trim() ? <Text key={i} style={cel}><Text style={{ color: c.mute }}>{cols[i]}: </Text>{x}</Text> : null))}
+          </View>
+        ) : (
+          <View key={k} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+            <Text style={[cel, { flex: 1.1, fontWeight: '600' }]}>{m.mes}</Text>{v.map((x, i) => <Text key={i} style={[cel, { flex: i === 2 ? 2 : 1.2 }]}>{x.trim() || '–'}</Text>)}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
   const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), meta = metaContr(S), varProx = S.merc.prox != null && S.merc.ano ? S.merc.prox / S.merc.ano - 1 : null, mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   // Receita e clima, um embaixo do outro: mesma largura e meses alinhados (no celular, proporção mais alta para o texto ficar legível).
@@ -268,7 +297,8 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
       </Grade>
 
       <Grade>
-        <Bloco titulo="Clima" w={3} dica={`Sensação térmica média em SC. Os números são a posição de cada mês no ranking de ${S.clima.n} anos (1ª = mais quente).`}>
+        <Bloco titulo="Clima" w={3}>
+          <Text style={{ fontFamily: font, fontSize: 13.5, fontWeight: '600', color: c.navy }}>Sensação térmica média – Santa Catarina</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4 }}>
             {([['Média histórica', '#9a9a9a', true, S.clima.hist], [String(Y - 1), '#1f3f99', false, S.clima.ant], [String(Y), '#e02424', false, S.clima.atu]] as const).filter(x => x[3].some(v => v != null)).map(([l, cor, dash]) => (
               <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
@@ -278,6 +308,8 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
             ))}
           </View>
           <Chart xml={chClima(S, tam)} />
+          <Text style={[st.muted, { fontSize: 12.5, lineHeight: 18 }]}>Cada ponto é a sensação térmica média do mês, em °C. O número ao lado é o ranking: compara o mês com o mesmo mês dos {S.clima.n} anos do histórico ({S.clima.ini}–{Y}), da maior para a menor sensação térmica. Exemplo: em março, 1ª é o março mais quente dos {S.clima.n} anos; {S.clima.n}ª, o mais ameno.</Text>
+          <TabelaClima S={S} narrow={width < 760} />
         </Bloco>
       </Grade>
 
