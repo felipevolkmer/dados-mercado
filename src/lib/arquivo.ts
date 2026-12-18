@@ -14,5 +14,5 @@ export function baixarArquivo(nome: string, bytes: Uint8Array, tipo: string) {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: tipo }));
   const a = document.createElement('a');
   a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => URL.revokeObjectURL(url), 60000); // o celular pode demorar para começar a baixar
 }

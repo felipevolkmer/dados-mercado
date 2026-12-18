@@ -1,13 +1,12 @@
-// Web: abre o relatório numa nova janela e chama a impressão (Salvar como PDF).
-import { ReportState } from './model';
+// Web: monta o PDF no próprio navegador e baixa o arquivo, sem pop-up nem tela de impressão.
+import { ReportState, nomeReport } from './model';
 import { reportHtml } from './reportHtml';
+import { baixarArquivo } from './arquivo';
 
 export async function exportPdf(S: ReportState) {
-  const w = window.open('', '_blank');
-  if (!w) throw new Error('O navegador bloqueou a nova janela. Permita pop-ups para este site.');
-  w.document.open();
-  w.document.write(reportHtml(S));
-  w.document.close();
-  w.onload = () => setTimeout(() => w.print(), 300);
-  setTimeout(() => { try { w.focus(); w.print(); } catch {} }, 900);
+  const nome = nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data);
+  // As bibliotecas do PDF só são baixadas quando alguém gera um.
+  const { htmlParaPdf } = await import('./pdfDesenho');
+  const bytes = await htmlParaPdf(reportHtml(S), nome);
+  baixarArquivo(`${nome.replace(/\//g, '-').replace(/[^\p{L}\p{N} ._-]/gu, '')}.pdf`, bytes, 'application/pdf');
 }

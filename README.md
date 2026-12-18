@@ -62,7 +62,7 @@ src/
     store.tsx      estado: usuário, relatórios, versões e área de trabalho
     firebase*.ts   inicialização do Firebase (web / nativo)
     googleAuth*.ts login Google (web / nativo)
-    pdf*.ts        PDF (web: imprimir; nativo: compartilhar arquivo)
+    pdf*.ts        PDF (web: monta e baixa o arquivo, com pdfDesenho.ts e assets/fonts; nativo: compartilhar arquivo)
 firestore.rules    regras de acesso ao banco
 firebase.json      Firestore + Hosting
 ```
