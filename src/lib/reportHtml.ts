@@ -2,7 +2,7 @@
 // Regra de ouro: tudo aparece, e o que mudou desde o report anterior fica destacado;
 // o que não mudou leva a marca "sem alteração".
 import {
-  ReportState, MS, SEM_COR, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
+  ReportState, MS, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, cabecalhoTxt, sg, yy,
   faixaContr,
 } from './model';
 import { chRec, chDev, chClima } from './charts';
@@ -39,8 +39,8 @@ tr.mud td:first-child{box-shadow:inset 3px 0 0 #f2a516}
 .sem{display:flex;gap:8px;margin:6px 0 4px}
 .sem div{flex:1;border-radius:8px;padding:8px 10px;border:1px solid #e1e6eb}
 .sem b{display:block;font-size:11px;color:#5d6b78;font-weight:600}
-.sem span{display:inline-block;font-size:10.5px;font-weight:800;border-radius:99px;padding:1px 8px;margin:4px 0 2px}
-.sem i{display:block;font-style:normal;font-size:12px;font-weight:600}
+.sem span{white-space:nowrap}
+.sem i{display:block;font-style:normal;font-size:12.5px;font-weight:600;margin-top:3px}
 .leg{font-size:10.5px;color:#6b7785;margin:0 0 6px}
 figure{margin:8px 0 14px;break-inside:avoid;page-break-inside:avoid}
 figure h4{margin:0 0 2px;font-size:12.5px;color:#17324d}
@@ -62,7 +62,7 @@ table.pg{width:100%;border-collapse:collapse}table.pg>thead>tr>td,table.pg>tbody
 `;
 
 export function reportHtml(S: ReportState) {
-  const C = calc(S), Y = S.cfg.ano, r = S.cfg.ref, u = S.cfg.un, tem = !!S.prev, st = semaforoTxt(S);
+  const C = calc(S), Y = S.cfg.ano, r = S.cfg.ref, u = S.cfg.un, tem = !!S.prev, st = cabecalhoTxt(S);
   const mudouTag = (m: boolean) => (!tem ? '' : m ? '<span class="tag m">alterado</span>' : '<span class="tag s">sem alteração</span>');
   const trc = (m: boolean) => (tem && m ? ' class="mud"' : '');
   /** Título de seção com "sem alteração" quando nada nela mudou. */
@@ -71,8 +71,8 @@ export function reportHtml(S: ReportState) {
 
   // 0. Cabeçalho
   const sem = (['mercado', 'receita', 'contratacao'] as const).map(k => {
-    const s = S.semaforo[k], [fg, bg] = SEM_COR[s], nome = k === 'mercado' ? `Mercado ${Y}` : k === 'receita' ? `Receita tarifária ${Y}` : `Contratação ${Y}`;
-    return `<div style="border-color:${fg}33"><b>${nome}</b><span style="color:${fg};background:${bg}">${s}</span><i>${esc(st[k])}</i></div>`;
+    const nome = k === 'mercado' ? `Mercado ${Y}` : k === 'receita' ? `Receita tarifária ${Y}` : `Contratação ${Y}`;
+    return `<div><b>${nome}</b><i>${esc(st[k]).replace(/\(.*\)$/, '<span>$&</span>')}</i></div>`;
   }).join('');
 
   // 1. O que mudou
@@ -92,7 +92,7 @@ export function reportHtml(S: ReportState) {
   const prem = premissasTodas(S);
   const premM = prem.map(p => premissaMudou(S, p));
   const sec2 = `<p class="leg">Painel fixo. Premissas alteradas na semana aparecem destacadas e também na seção 1.</p>
-<table class="t"><tr><th>Premissa</th><th>Valor vigente</th><th>Fonte / data</th><th>Alterada?</th></tr>${prem.map((p, i) => `<tr${trc(premM[i])}><td>${esc(p.nome)}</td><td>${vz(p.valor)}</td><td>${vz(p.fonte)}</td><td>${premM[i] ? '<b>Sim</b>' : 'Não'}</td></tr>`).join('')}</table>
+<table class="t"><tr><th>Premissa</th><th>Valor vigente</th><th>Fonte / data</th><th>Alterada?</th></tr>${prem.map((p, i) => `<tr${trc(premM[i])}><td>${esc(p.nome)}</td><td>${vz(p.valor)}${p.valor && p.vsV0 ? ` (${esc(p.vsV0)})` : ''}</td><td>${vz(p.fonte)}</td><td>${premM[i] ? '<b>Sim</b>' : 'Não'}</td></tr>`).join('')}</table>
 ${S.cenarios.some(c => c.gwh != null) ? `<h3>Histórico de cenários – mercado ${Y}</h3><table class="t"><tr><th>Cenário</th><th>Data-base</th><th style="text-align:right">Mercado (${esc(u)})</th><th style="text-align:right">Var. vs ${Y - 1}</th></tr>${S.cenarios.map((c, i) => `<tr${trc(difere(S, x => x.cenarios[i]))}><td>${esc(c.nome)}</td><td>${vz(c.dataBase)}</td><td class="n">${n0(c.gwh)}</td><td class="n">${c.vari == null ? '–' : sg(c.vari) + nf(Math.abs(c.vari), 1) + '%'}</td></tr>`).join('')}</table>` : ''}`;
 
   // 3. Realizado x projetado
@@ -160,7 +160,7 @@ ${rs.alertas.filter(x => x.texto.trim()).map((x, i) => `<li${difere(S, y => y.ri
 <h1>${esc(S.cfg.titulo)}</h1>
 <p class="sub"><b>${esc(nome)}</b> · Dados atualizados até ${esc(fmtD(S.cfg.dataBase))}</p>
 <div class="sem">${sem}</div>
-<p class="leg">Classificação: OK / ESTÁVEL / ATENÇÃO / CRÍTICO.${tem ? ' Linhas em amarelo mudaram desde o report anterior.' : ''}</p>
+${tem ? '<p class="leg">Linhas em amarelo mudaram desde o report anterior.</p>' : ''}
 <h2>1. O que mudou nesta semana</h2>${sec1}${sec1b}${sec1c}
 ${h2('2. Premissas vigentes', premM.some(Boolean) || difere(S, x => x.cenarios))}${sec2}
 ${h2('3. Realizado x projetado', m3)}${sec3}

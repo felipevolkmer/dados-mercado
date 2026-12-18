@@ -18,16 +18,13 @@ export function nomeReport(tipo: TipoRel, numero: N, ano: number, data: string) 
   const d = data ? String(data).slice(0, 10).split('-').reverse().join('/') : '';
   return `${tipo === 'extraordinario' ? 'Relatório Extraordinário' : 'Report Semana'} ${numero ?? '?'} de ${ano}${d ? ' - ' + d : ''}`;
 }
+/** Classificação antiga (OK, ESTÁVEL...): não aparece mais; fica no tipo só para ler as versões já salvas. */
 export type Sem = 'OK' | 'ESTÁVEL' | 'ATENÇÃO' | 'CRÍTICO';
-export const SEMS: Sem[] = ['OK', 'ESTÁVEL', 'ATENÇÃO', 'CRÍTICO'];
-/** Cor de cada nível do semáforo: [texto, fundo]. */
-export const SEM_COR: Record<Sem, [string, string]> = {
-  OK: ['#0e7f6e', '#e3f3f0'], 'ESTÁVEL': ['#2f5f8f', '#e6eef7'], 'ATENÇÃO': ['#9a5b14', '#fbeee2'], 'CRÍTICO': ['#b3261e', '#fbe4e2'],
-};
+const SEMS: Sem[] = ['OK', 'ESTÁVEL', 'ATENÇÃO', 'CRÍTICO'];
 /** Sim / não / automático (compara com o report anterior). */
 export type SNA = '' | 'sim' | 'nao';
 
-export interface Premissa { id: string; nome: string; valor: string; fonte: string; alterada: SNA }
+export interface Premissa { id: string; nome: string; valor: string; fonte: string; alterada: SNA; /** Só nas automáticas: comparação com o V0 (não conta como mudança). */ vsV0?: string }
 export interface CenarioHist { nome: string; dataBase: string; gwh: N; vari: N }
 export interface MesClima { mes: string; sensacao: string; ranking: string; efeito: string }
 export interface LinhaEco { nome: string; sc: string; br: string; divulgacao: string; efeito: string; mexe: SNA }
@@ -167,22 +164,28 @@ export function faixaContr(v: number | null, inf = 100, sup = 105): 'abaixo' | '
 }
 
 /* ---------- textos automáticos ---------- */
-export function semaforoTxt(S: PrevSnap) {
-  const C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+/** Mercado do ano e do seguinte em relação ao V0 do ano de referência (fração; null sem V0 ou sem valor). */
+export function mercVsV0(S: PrevSnap & { v0?: V0Snap | null }) {
+  const V = S.v0 && S.v0.ano === S.cfg.ano ? S.v0.state.merc : null;
+  const rel = (a: N, b: N | undefined): N => (a != null && b ? a / b - 1 : null);
+  return { nome: `V0-${S.cfg.ano}`, ano: rel(S.merc.ano, V?.ano), prox: rel(S.merc.prox, V?.prox) };
+}
+export function cabecalhoTxt(S: ReportState) {
+  const M = mercVsV0(S), C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   return {
-    mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}${S.merc.anoVar != null ? ` (${sg(S.merc.anoVar)}${nf(Math.abs(S.merc.anoVar), 1)}%)` : ''}`,
+    mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}${M.ano != null ? ` (${pcs(M.ano)} vs ${M.nome})` : ''}`,
     receita: C.totOrc ? `desvio ${pcs(C.desvPct)} (${mm(C.desv)})` : '–',
     contratacao: S.riscos.contr == null ? '–' : `${nf(S.riscos.contr, 1)}% (faixa ${nf(inf, 0)}–${nf(lim, 0)}%)`,
   };
 }
 
 /** Premissas automáticas (cenário oficial e receita) seguidas das premissas editáveis. */
-export function premissasTodas(S: PrevSnap): Premissa[] {
+export function premissasTodas(S: PrevSnap & { v0?: V0Snap | null }): Premissa[] {
   const C = calc(S), Y = S.cfg.ano, u = S.cfg.un;
-  const pv = (v: N) => (v == null ? '' : ` (${sg(v)}${nf(Math.abs(v), 1)}%)`);
+  const M = mercVsV0(S), pv = (v: N) => (v == null ? '' : `${pcs(v)} vs ${M.nome}`);
   const auto: Premissa[] = [
-    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}${pv(S.merc.anoVar)}`, fonte: S.merc.aprovado, alterada: '' },
-    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}${pv(S.merc.proxVar)}`, fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}`, vsV0: pv(M.ano), fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, vsV0: pv(M.prox), fonte: S.merc.aprovado, alterada: '' },
     { id: 'receita', nome: `Receita tarifária ${Y}`, valor: C.totOrc ? `Orçada R$ ${nf(C.totOrc / 1000, 3)} bi; projetada R$ ${nf(C.totProj / 1000, 3)} bi` : '', fonte: `Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}/${yy(Y)}`, alterada: '' },
   ];
   return [...auto, ...S.premissas];

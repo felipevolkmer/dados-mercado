@@ -5,7 +5,7 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
-import { MS, ReportState, SEM_COR, calc, fmtD, mm, mudancas, nf, pc, pcs, semaforoTxt, sg } from '@/lib/model';
+import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
 import { compararV0, nomeV0 } from '@/lib/v0';
 import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
@@ -195,7 +195,7 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
 }
 
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
-  const K = calc(S), Y = S.cfg.ano, t = semaforoTxt(S), mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+  const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
   const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
   const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
@@ -203,20 +203,13 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
   return (
     <>
       <Grade>
-        <Bloco titulo="Semáforo da semana" w={1} dica="Status definido pela equipe a cada report. Muda só quando a situação muda.">
-          {(['mercado', 'receita', 'contratacao'] as const).map(k => {
-            const s = S.semaforo[k], [fg, bg] = SEM_COR[s];
-            return (
-              <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: fg }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>{k === 'mercado' ? `Mercado ${Y}` : k === 'receita' ? `Receita tarifária ${Y}` : `Contratação ${Y}`}</Text>
-                  <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{t[k]}</Text>
-                </View>
-                <Text style={{ fontFamily: font, fontSize: 11, fontWeight: '800', color: fg, backgroundColor: bg, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' }}>{s}</Text>
-              </View>
-            );
-          })}
+        <Bloco titulo="Indicadores da semana" w={1}>
+          {(['mercado', 'receita'] as const).map(k => (
+            <View key={k} style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
+              <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>{k === 'mercado' ? `Mercado ${Y}` : `Receita tarifária ${Y}`}</Text>
+              <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{t[k]}</Text>
+            </View>
+          ))}
         </Bloco>
         <Bloco titulo="O que mudou nesta semana" w={1} extra={S.prev ? <Text style={[st.muted, { fontSize: 12 }]}>vs {fmtD(S.prev.cfg.data)}</Text> : null}
           dica={S.prev ? 'Indicadores que mudaram desde o report anterior. O resto segue sem alteração.' : 'Leitura da semana feita pela equipe.'}>
@@ -262,14 +255,14 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           </View>
           <Chart xml={chDev(S)} />
         </Bloco>
-        <Bloco titulo="Mercado de energia" w={1} dica={`Cenário oficial de mercado faturado${S.merc.aprovado ? ` (${S.merc.aprovado})` : ''}. Variação contra o ano anterior.`}>
+        <Bloco titulo="Mercado de energia" w={1} dica={`Cenário oficial de mercado faturado${S.merc.aprovado ? ` (${S.merc.aprovado})` : ''}. ${M.ano != null || M.prox != null ? ` Variação em relação ao ${M.nome}.` : ''}`}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            <Num l={`${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} sub={<Var v={S.merc.anoVar} />} big />
-            <Num l={`${Y + 1} · ${S.cfg.un}`} v={nf(S.merc.prox, 0)} sub={<Var v={S.merc.proxVar} />} big />
+            <Num l={`${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} sub={M.ano != null ? <><Var v={M.ano * 100} /> vs {M.nome}</> : undefined} big />
+            <Num l={`${Y + 1} · ${S.cfg.un}`} v={nf(S.merc.prox, 0)} sub={M.prox != null ? <><Var v={M.prox * 100} /> vs {M.nome}</> : undefined} big />
           </View>
           {S.cenarios.some(x => x.gwh != null) ? (
             <View style={{ gap: 2 }}>
-              <Text style={[st.muted, { fontSize: 12, marginTop: 4 }]}>Revisões do cenário de {Y}</Text>
+              <Text style={[st.muted, { fontSize: 12, marginTop: 4 }]}>Revisões do cenário de {Y} (variação vs {Y - 1})</Text>
               {S.cenarios.filter(x => x.gwh != null).map((x, i) => (
                 <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3, borderBottomWidth: 1, borderColor: '#eef1f4' }}>
                   <Text style={{ fontFamily: font, fontSize: 13, color: c.ink }}>{x.nome} <Text style={{ color: c.mute }}>{x.dataBase}</Text></Text>
