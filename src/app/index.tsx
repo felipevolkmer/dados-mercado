@@ -103,12 +103,12 @@ const Num = ({ l, v, sub, vt, big }: { l: string; v: string; sub?: React.ReactNo
 );
 
 /* ---------- ícones e economia ---------- */
-type TipoIcone = 'fabrica' | 'pib' | 'juros' | 'precos' | 'cambio' | 'varejo' | 'servicos' | 'grafico' | 'sol' | 'raio' | 'bateria' | 'fatura' | 'clima' | 'contrato';
+type TipoIcone = 'fabrica' | 'pib' | 'juros' | 'precos' | 'cambio' | 'varejo' | 'servicos' | 'grafico' | 'sol' | 'raio' | 'bateria' | 'fatura' | 'contrato';
 const ICONE_COR: Record<TipoIcone, [string, string]> = {
   fabrica: ['#24476b', '#e6edf5'], pib: ['#0e7f6e', '#e3f3f0'], juros: ['#8a4fbf', '#f1e9f8'], precos: ['#c2413f', '#f8e6e5'],
   cambio: ['#b7791f', '#fbf1e1'], varejo: ['#d0621f', '#fcebe0'], servicos: ['#3a6ea5', '#e6eef7'], grafico: ['#5d6b78', '#eef1f4'],
   sol: ['#d39b00', '#fdf3d6'], raio: ['#e58a35', '#fcebe0'], bateria: ['#0e7f6e', '#e3f3f0'], fatura: ['#24476b', '#e6edf5'],
-  clima: ['#c2413f', '#f8e6e5'], contrato: ['#8a4fbf', '#f1e9f8'],
+  contrato: ['#8a4fbf', '#f1e9f8'],
 };
 const ICONE_PATH: Record<TipoIcone, string> = {
   fabrica: 'M3 21V10l6 4V10l6 4V5h3v16H3zm4-3h2v-2H7v2zm4 0h2v-2h-2v2zm4 0h2v-2h-2v2z',
@@ -123,7 +123,6 @@ const ICONE_PATH: Record<TipoIcone, string> = {
   raio: 'M13 2L4 14h6l-1 8 9-12h-6z',
   bateria: 'M7 4h3V2h4v2h3v18H7zm2 9h6v7H9z',
   fatura: 'M6 2h12v20l-3-2-3 2-3-2-3 2zm3 5v1.6h6V7zm0 4v1.6h6V11zm0 4v1.6h4V15z',
-  clima: 'M9.5 4.5a2.5 2.5 0 015 0v9a4.7 4.7 0 11-5 0z',
   contrato: 'M5 2h10l4 4v16H5zm3 7v1.6h8V9zm0 4v1.6h8V13zm0 4v1.6h5V17z',
 };
 function Icone({ tipo, size = 40 }: { tipo: TipoIcone; size?: number }) {
@@ -226,8 +225,11 @@ function TabelaClima({ S, narrow }: { S: ReportState; narrow: boolean }) {
   );
 }
 
+/** Comentário escrito na aba Dados: o mesmo texto que sai no relatório. Vazio não aparece. */
+const Comentario = ({ texto }: { texto: string }) => (texto.trim() ? <Text style={[st.p, { fontSize: 13.5, lineHeight: 20, backgroundColor: '#f3f6fa', borderRadius: 8, padding: 10 }]}>{texto.trim()}</Text> : null);
+
 /** Um cartão por indicador: valor atual em destaque, o orçado e o desvio. Premissas em texto vão em linha abaixo. */
-const iconeOrc = (id: string): TipoIcone => (/^merc/.test(id) ? 'grafico' : /^(rec|pb)/.test(id) ? 'fatura' : id === 'clima' ? 'clima' : id === 'gd-comp' ? 'raio' : id === 'gd-saldo' ? 'bateria'
+const iconeOrc = (id: string): TipoIcone => (/^merc/.test(id) ? 'grafico' : /^(rec|pb)/.test(id) ? 'fatura' : id === 'gd-comp' ? 'raio' : id === 'gd-saldo' ? 'bateria'
   : /^gd/.test(id) ? 'sol' : /^acl/.test(id) ? 'cambio' : id === 'contr' ? 'contrato' : 'grafico');
 function CartoesOrcamento({ linhas }: { linhas: LinhaV0[] }) {
   const num = linhas.filter(l => l.delta !== 'alterada'), txt = linhas.filter(l => l.delta === 'alterada');
@@ -312,6 +314,7 @@ function Indicadores({ S }: { S: ReportState }) {
             <Num l={`Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}`} v={K.orcYtd ? mm(K.ytd) : '–'} vt={K.orcYtd ? K.ytd : null} sub="vs orçamento no período" big />
           </View>
           <Chart xml={chDev(S, tam)} />
+          <Comentario texto={S.rec.obs} />
         </Bloco>
       </Grade>
 
@@ -358,6 +361,7 @@ function Indicadores({ S }: { S: ReportState }) {
               {S.acl.part == null && S.acl.ucs == null ? <Text style={st.muted}>Sem dados nesta semana.</Text> : null}
             </View>
           </View>
+          <Comentario texto={S.acl.obs} />
         </Bloco>
         {S.gd.mw != null || S.gd.comp != null || S.gd.saldo != null || S.gd.efeito != null || S.gd.reg.trim() ? <Bloco titulo="Geração distribuída" w={2} dica={`Micro e minigeração na área de concessão.${S.gd.saldo != null ? ' O saldo de créditos é energia que ainda pode ser compensada e reduzir o faturamento.' : ''}`}>
           {(() => {
@@ -385,7 +389,7 @@ function Indicadores({ S }: { S: ReportState }) {
               ) : null}
             </>;
           })()}
-          {S.gd.reg.trim() ? <Text style={[st.p, { fontSize: 13, backgroundColor: '#f3f6fa', borderRadius: 8, padding: 8 }]}>{S.gd.reg}</Text> : null}
+          <Comentario texto={S.gd.reg} />
         </Bloco> : null}
       </Grade>
 

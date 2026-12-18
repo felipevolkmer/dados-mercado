@@ -31,7 +31,6 @@ export function v0Desatualizado(S: ReportState, v: V0Snap | null) {
 
 export interface LinhaV0 { id: string; secao: string; nome: string; v0: string; atual: string; delta: string; tom: 'bom' | 'ruim' | null }
 
-const media = (xs: N[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /**
@@ -61,8 +60,6 @@ export function compararV0(S: ReportState): LinhaV0[] {
     add('rec-ytd', 'Receita tarifária', `Receita acumulada jan–${MS[r - 1].toLowerCase()}`, orcYtd || null, realYtd, { rs: true, pct: true, sentido: 1 });
   }
 
-  const meses = MS.map((_, i) => i).filter(i => i < r && S.clima.atu[i] != null && V.clima.atu[i] != null);
-  if (meses.length) add('clima', 'Clima', `Sensação térmica média jan–${MS[meses[meses.length - 1]].toLowerCase()}`, media(meses.map(i => V.clima.atu[i])), media(meses.map(i => S.clima.atu[i])), { un: '°C' });
 
   for (const e of V.eco) {
     const a = S.eco.find(x => norm(x.nome) === norm(e.nome));
