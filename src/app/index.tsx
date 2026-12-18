@@ -290,10 +290,19 @@ function Indicadores({ S }: { S: ReportState }) {
           ))}
           {mud.length > 6 ? <Text style={[st.muted, { fontSize: 12 }]}>+ {mud.length - 6} no relatório completo</Text> : null}
         </Bloco>
-        <Bloco titulo="Contratação" w={1} dica={meta != null ? `Meta estabelecida pelo Conselho de Administração: ${nf(meta, 1)}%` : undefined}>
-          <Chart xml={chGauge(S.riscos.contr, inf, lim)} />
-          {S.riscos.pb != null ? <Text style={[st.p, { fontSize: 13.5, textAlign: 'center' }]}>Parcela B + perdas: <Text style={[{ fontWeight: '700' }, tone(S.riscos.pb)]}>{mm(S.riscos.pb)}</Text> vs orçamento{S.riscos.pbPeriodo ? ` (${S.riscos.pbPeriodo})` : ''}</Text> : null}
-        </Bloco>
+        {/* Contratação e Parcela B são itens diferentes: um quadro para cada, um embaixo do outro. */}
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0, maxWidth: '100%', gap: 16 }}>
+          <Bloco titulo="Contratação" w={1} dica={meta != null ? `Meta estabelecida pelo Conselho de Administração: ${nf(meta, 1)}%` : undefined}>
+            <Chart xml={chGauge(S.riscos.contr, inf, lim)} />
+          </Bloco>
+          {S.riscos.pb != null ? (
+            <View style={[st.card, { padding: 16, gap: 6 }]}>
+              <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '700', color: c.ink }}>Parcela B + perdas</Text>
+              <Text style={[{ fontFamily: font, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] }, tone(S.riscos.pb)]}>{mm(S.riscos.pb)}</Text>
+              <Text style={[st.muted, { fontSize: 12.5 }]}>em relação ao orçamento{S.riscos.pbPeriodo ? ` (${S.riscos.pbPeriodo})` : ''}</Text>
+            </View>
+          ) : null}
+        </View>
       </Grade>
 
       {dv0.length ? (
