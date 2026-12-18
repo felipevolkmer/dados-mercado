@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, SEMS, SEM_COR, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, semaforoTxt, sg, yy,
+  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, premissaMudou, premissasTodas, sg, yy,
   faixaContr,
 } from '@/lib/model';
 import { chClima, chDev } from '@/lib/charts';
@@ -18,7 +18,7 @@ import { aplicarV0, compararV0, nomeV0, v0Desatualizado } from '@/lib/v0';
 import { v0AprovadoDe } from '@/lib/v0store';
 
 const SECS: { id: SecId; t: string; d: string }[] = [
-  { id: 'cabecalho', t: 'Cabeçalho', d: 'Número, datas e semáforo dos três indicadores.' },
+  { id: 'cabecalho', t: 'Cabeçalho', d: 'Número, datas e título do relatório.' },
   { id: 'mudou', t: 'O que mudou', d: 'As tabelas são montadas sozinhas, comparando com o report anterior e com o V0 do ano. Escreva 2 ou 3 bullets de leitura.' },
   { id: 'premissas', t: 'Premissas vigentes', d: 'Painel fixo. Premissa alterada fica destacada e vai para a seção 1.' },
   { id: 'realizado', t: 'Realizado x projetado', d: 'Carga diária acumulada, último mês faturado e receita tarifária mês a mês.' },
@@ -152,7 +152,7 @@ export default function Dados() {
 function mudouSec(S: ReportState): Record<SecId, boolean> {
   const d = (f: (x: PrevSnap) => unknown) => difere(S, f);
   return {
-    cabecalho: d(x => [x.semaforo, x.cfg.dataBase]),
+    cabecalho: d(x => x.cfg.dataBase),
     mudou: mudancas(S).length > 0,
     premissas: premissasTodas(S).some(p => premissaMudou(S, p)) || d(x => x.cenarios),
     realizado: d(x => [x.carga, x.fat, x.rec, x.cfg.ref]),
@@ -218,7 +218,6 @@ function DesviosV0({ S }: { S: ReportState }) {
 
 /* ---------- seções ---------- */
 function Cabecalho({ S, set }: { S: ReportState; set: SetFn }) {
-  const t = semaforoTxt(S), Y = S.cfg.ano;
   return (
     <>
       <Card style={{ padding: 16, gap: 14 }}>
@@ -232,16 +231,6 @@ function Cabecalho({ S, set }: { S: ReportState; set: SetFn }) {
           <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '700', color: c.ink }}>{nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data)}</Text>
         </View>
         <Field box={COL} label="Título da folha" value={S.cfg.titulo} onChange={v => set('cfg.titulo', v)} />
-      </Card>
-      <Card style={{ padding: 16, gap: 14 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Semáforo</Text>
-        <Text style={[st.muted, { fontSize: 13 }]}>O valor ao lado de cada status vem dos dados do report. Atualize o status só quando ele mudar.</Text>
-        {([['mercado', `Mercado ${Y}`], ['receita', `Receita tarifária ${Y}`], ['contratacao', `Contratação ${Y}`]] as const).map(([k, l]) => (
-          <View key={k} style={{ gap: 6 }}>
-            <Text style={st.lbl}>{l} · <Text style={{ color: c.ink, fontWeight: '600' }}>{t[k]}</Text></Text>
-            <Opcoes value={S.semaforo[k]} onChange={v => set(`semaforo.${k}`, v)} options={SEMS.map(s => ({ v: s, l: s, cor: SEM_COR[s] }))} />
-          </View>
-        ))}
       </Card>
     </>
   );
@@ -288,14 +277,12 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Cenário oficial</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
           <NumField label={`Mercado ${Y} (${S.cfg.un})`} value={S.merc.ano} d={0} onChange={v => set('merc.ano', v)} />
-          <NumField label={`Variação vs ${Y - 1} (%)`} value={S.merc.anoVar} w={120} onChange={v => set('merc.anoVar', v)} />
           <NumField label={`Mercado ${Y + 1} (${S.cfg.un})`} value={S.merc.prox} d={0} onChange={v => set('merc.prox', v)} />
-          <NumField label={`Variação vs ${Y} (%)`} value={S.merc.proxVar} w={120} onChange={v => set('merc.proxVar', v)} />
         </View>
         <Field box={COL} label="Fonte / aprovação do cenário (ex.: Revisão nov/26, aprovada)" value={S.merc.aprovado} onChange={v => set('merc.aprovado', v)} />
         {auto.map(p => (
           <Text key={p.id} style={[st.muted, { fontSize: 13 }]}>
-            {p.nome}: <Text style={{ color: c.ink }}>{p.valor || '–'}</Text>{premissaMudou(S, p) ? <Text style={{ color: '#b7791f', fontWeight: '700' }}>  · alterada</Text> : null}
+            {p.nome}: <Text style={{ color: c.ink }}>{p.valor || '–'}{p.valor && p.vsV0 ? ` (${p.vsV0})` : ''}</Text>{premissaMudou(S, p) ? <Text style={{ color: '#b7791f', fontWeight: '700' }}>  · alterada</Text> : null}
           </Text>
         ))}
       </Card>

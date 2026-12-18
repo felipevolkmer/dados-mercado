@@ -2,7 +2,7 @@
 // (já preenchido com os dados de um report) e lê os dados preenchidos.
 // Um .xlsx é um zip de arquivos XML; aqui só usamos o necessário (texto e número).
 import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
-import { MS, N, PREMISSAS_PADRAO, ReportState, SEMS, Sem, SNA, emptyState, parseNum } from './model';
+import { MS, N, PREMISSAS_PADRAO, ReportState, SNA, emptyState, parseNum } from './model';
 
 type Cel = string | number | null;
 type Aba = { nome: string; linhas: Cel[][]; larguras: number[] };
@@ -19,7 +19,6 @@ function abas(S: ReportState): Aba[] {
     kv('Cabeçalho', [
       ['Título', S.cfg.titulo], ['Data do report (dd/mm/aaaa)', isoBr(S.cfg.data)], ['Dados atualizados até (dd/mm/aaaa)', isoBr(S.cfg.dataBase)],
       ['Ano de referência', S.cfg.ano], ['Receita realizada até (mês 1 a 12)', S.cfg.ref], ['Unidade do mercado', S.cfg.un],
-      ['Semáforo mercado (OK, ESTÁVEL, ATENÇÃO, CRÍTICO)', S.semaforo.mercado], ['Semáforo receita', S.semaforo.receita], ['Semáforo contratação', S.semaforo.contratacao],
     ]),
     kv('Mercado', [
       [`Mercado ${Y} oficial (GWh)`, S.merc.ano], [`Variação ${Y} (%)`, S.merc.anoVar], [`Mercado ${Y + 1} oficial (GWh)`, S.merc.prox], [`Variação ${Y + 1} (%)`, S.merc.proxVar], ['Cenário aprovado em', S.merc.aprovado],
@@ -149,7 +148,6 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   const tabela = (n: string, aviso = true) => (aba(n, aviso) || []).slice(1).filter(l => l.some(c => c != null && c !== ''));
   const mesIdx = (v: Cel, i: number) => { const s = semAcento(texto(v)).slice(0, 3), k = MS.findIndex(m => semAcento(m) === s); return k >= 0 ? k : i; };
   const sna = (v: Cel): SNA => { const t = semAcento(texto(v)); return t.startsWith('s') ? 'sim' : t.startsWith('n') ? 'nao' : ''; };
-  const sem = (v: Cel, d: Sem): Sem => { const t = texto(v).toUpperCase().normalize('NFC'); return SEMS.find(x => x === t || semAcento(x) === semAcento(t)) ?? d; };
   const pos = (v: Cel, lo: number, hi: number) => { const x = numero(v); return x != null && x >= lo && x <= hi ? Math.round(x) : null; };
 
   const cab = kvs('Cabeçalho');
@@ -160,7 +158,6 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
     S.cfg.ano = pos(cab('Ano de referência'), 2000, 2100) ?? S.cfg.ano;
     S.cfg.ref = pos(cab('Receita realizada'), 1, 12) ?? S.cfg.ref;
     if (texto(cab('Unidade'))) S.cfg.un = texto(cab('Unidade'));
-    S.semaforo = { mercado: sem(cab('Semáforo mercado'), 'ESTÁVEL'), receita: sem(cab('Semáforo receita'), 'OK'), contratacao: sem(cab('Semáforo contratação'), 'OK') };
   }
   const me = aba('Mercado');
   if (me) {

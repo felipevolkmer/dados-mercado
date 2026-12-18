@@ -2,7 +2,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { MS, ReportState, SEM_COR, calc, missing, mm, mudancas, nf, pc, pcs } from '@/lib/model';
+import { MS, ReportState, calc, mercVsV0, missing, mm, mudancas, nf, pc, pcs } from '@/lib/model';
 import { reportHtml } from '@/lib/reportHtml';
 import { Card, Pill, c, font, st, tone } from './ui';
 import { HtmlView } from './HtmlView';
@@ -29,19 +29,13 @@ const KpiRow = ({ l, v, vt, d }: { l: string; v: string; vt?: number | null; d?:
 );
 
 export function Resumo({ S }: { S: ReportState }) {
-  const K = calc(S), Y = S.cfg.ano, mud = mudancas(S).length;
+  const K = calc(S), Y = S.cfg.ano, M = mercVsV0(S), mud = mudancas(S).length;
   return (
     <Card style={{ overflow: 'hidden' }}>
       <Text style={[st.muted, { padding: 16, paddingBottom: 8, fontWeight: '600', fontSize: 13 }]}>Resumo da semana</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 12 }}>
-        {(['mercado', 'receita', 'contratacao'] as const).map(k => {
-          const s = S.semaforo[k], [fg, bg] = SEM_COR[s];
-          return <Text key={k} style={{ fontFamily: font, fontSize: 11.5, fontWeight: '700', color: fg, backgroundColor: bg, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' }}>{k === 'contratacao' ? 'Contratação' : k === 'mercado' ? 'Mercado' : 'Receita'}: {s}</Text>;
-        })}
-      </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         <KpiRow l={`Desvio de receita ${Y}`} v={K.totOrc ? mm(K.desv) : '–'} vt={K.totOrc ? K.desv : null} d={K.totOrc ? <Pill v={K.desvPct}>{pcs(K.desvPct)} · assertividade {pc(K.acc)}</Pill> : null} />
-        <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} d={S.merc.anoVar != null ? <Pill v={S.merc.anoVar}>{pcs(S.merc.anoVar / 100)} a/a</Pill> : null} />
+        <KpiRow l={`Mercado ${Y} · ${S.cfg.un}`} v={nf(S.merc.ano, 0)} d={M.ano != null ? <Pill v={M.ano}>{pcs(M.ano)} vs {M.nome}</Pill> : null} />
         <KpiRow l={`Contratação ${Y}`} v={S.riscos.contr == null ? '–' : nf(S.riscos.contr, 1) + '%'} d={<Text style={[st.muted, { fontSize: 12.5 }]}>faixa {nf(S.riscos.limInf ?? 100, 0)}–{nf(S.riscos.limite ?? 105, 0)}%</Text>} />
         {S.prev ? <KpiRow l="Mudanças desde o anterior" v={String(mud)} d={<Text style={[st.muted, { fontSize: 12.5 }]}>{`indicadores · receita até ${MS[S.cfg.ref - 1].toLowerCase()}`}</Text>} /> : null}
       </View>
