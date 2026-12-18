@@ -126,11 +126,14 @@ ${imgs.length ? `<figure><div class="maps">${imgs.map(i => `<div>${esc(i.l)}<img
 
   // 4.3 GD
   const g = S.gd, mGd = (f: (x: typeof g) => unknown) => difere(S, x => f(x.gd));
-  const sec43 = `<table class="t"><tr><th>Indicador</th><th style="text-align:right">Valor</th><th>Variação / observação</th></tr>
-<tr${trc(mGd(x => [x.mw, x.mwMes]))}><td>Potência de GD instalada na concessão</td><td class="n">${n0(g.mw, 0, 'MW')}</td><td>${g.mwMes == null ? '–' : `${sg(g.mwMes)}${nf(Math.abs(g.mwMes), 1)} MW no mês`}</td></tr>
-<tr${trc(mGd(x => [x.comp, x.compProj]))}><td>Energia compensada no mês</td><td class="n">${n0(g.comp, 1, 'GWh')}</td><td>${g.comp != null && g.compProj ? `${pcs(g.comp / g.compProj - 1)} vs projetado (${nf(g.compProj, 1)} GWh)` : '–'}</td></tr>
-<tr${trc(mGd(x => [x.saldo, x.tarifa]))}><td>Saldo de créditos a compensar</td><td class="n">${n0(g.saldo, 0, 'MWh')}</td><td>${C.saldoRs != null ? `≈ R$ ${nf(C.saldoRs, 0)} mi à tarifa B1 vigente` : '–'}</td></tr>
-<tr${trc(mGd(x => x.efeito))}><td>Efeito estimado sobre o mercado faturado</td><td class="n">${g.efeito == null ? '–' : `${sg(g.efeito)}${nf(Math.abs(g.efeito), 1)} GWh`}</td><td></td></tr></table>
+  // Só entram as linhas informadas.
+  const linhasGd = [
+    g.mw != null ? `<tr${trc(mGd(x => [x.mw, x.mwMes]))}><td>Potência de GD instalada na concessão</td><td class="n">${n0(g.mw, 0, 'MW')}</td><td>${g.mwMes == null ? '–' : `${sg(g.mwMes)}${nf(Math.abs(g.mwMes), 1)} MW no mês`}</td></tr>` : '',
+    g.comp != null ? `<tr${trc(mGd(x => [x.comp, x.compProj]))}><td>Energia compensada no mês</td><td class="n">${n0(g.comp, 1, 'GWh')}</td><td>${g.comp != null && g.compProj ? `${pcs(g.comp / g.compProj - 1)} vs projetado (${nf(g.compProj, 1)} GWh)` : '–'}</td></tr>` : '',
+    g.saldo != null ? `<tr${trc(mGd(x => [x.saldo, x.tarifa]))}><td>Saldo de créditos a compensar</td><td class="n">${n0(g.saldo, 0, 'MWh')}</td><td>${C.saldoRs != null ? `≈ R$ ${nf(C.saldoRs, 0)} mi à tarifa B1 vigente` : '–'}</td></tr>` : '',
+    g.efeito != null ? `<tr${trc(mGd(x => x.efeito))}><td>Efeito estimado sobre o mercado faturado</td><td class="n">${sg(g.efeito)}${nf(Math.abs(g.efeito), 1)} GWh</td><td></td></tr>` : '',
+  ].join('');
+  const sec43 = `${linhasGd ? `<table class="t"><tr><th>Indicador</th><th style="text-align:right">Valor</th><th>Variação / observação</th></tr>${linhasGd}</table>` : ''}
 ${g.reg.trim() ? `<div class="box${tem && mGd(x => x.reg) ? ' mud' : ''}"><b>Regulatório:</b> ${br(g.reg)} ${mudouTag(mGd(x => x.reg))}</div>` : ''}`;
   const m43 = difere(S, x => x.gd);
 

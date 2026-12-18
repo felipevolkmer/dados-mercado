@@ -340,7 +340,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
             </View>
           </View>
         </Bloco>
-        <Bloco titulo="Geração distribuída" w={2} dica="Micro e minigeração na área de concessão. O saldo de créditos é energia que ainda pode ser compensada e reduzir o faturamento.">
+        {S.gd.mw != null || S.gd.comp != null || S.gd.saldo != null || S.gd.efeito != null || S.gd.reg.trim() ? <Bloco titulo="Geração distribuída" w={2} dica={`Micro e minigeração na área de concessão.${S.gd.saldo != null ? ' O saldo de créditos é energia que ainda pode ser compensada e reduzir o faturamento.' : ''}`}>
           {(() => {
             const itens = [
               { ic: 'sol' as const, l: 'Potência instalada', v: S.gd.mw == null ? null : `${nf(S.gd.mw, 0)} MW`, sub: S.gd.mwMes == null ? undefined : `${sg(S.gd.mwMes)}${nf(Math.abs(S.gd.mwMes), 1)} MW no mês`, vt: undefined },
@@ -348,7 +348,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
               { ic: 'bateria' as const, l: 'Saldo de créditos', v: S.gd.saldo == null ? null : `${nf(S.gd.saldo / 1000, 0)} mil MWh`, sub: K.saldoRs != null ? `≈ R$ ${nf(K.saldoRs, 0)} mi` : undefined, vt: undefined },
               { ic: 'fatura' as const, l: 'Efeito no faturado', v: S.gd.efeito == null ? null : `${sg(S.gd.efeito)}${nf(Math.abs(S.gd.efeito), 1)} GWh`, sub: undefined, vt: S.gd.efeito },
             ];
-            const cheios = itens.filter(x => x.v != null), vazios = itens.filter(x => x.v == null);
+            const cheios = itens.filter(x => x.v != null); // o que não foi informado não aparece
             return <>
               {cheios.length ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -363,12 +363,11 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
                     </View>
                   ))}
                 </View>
-              ) : <Text style={st.muted}>Sem dados nesta semana.</Text>}
-              {cheios.length && vazios.length ? <Text style={[st.muted, { fontSize: 12 }]}>Não informado nesta semana: {vazios.map(x => x.l.toLowerCase()).join(', ')}.</Text> : null}
+              ) : null}
             </>;
           })()}
           {S.gd.reg.trim() ? <Text style={[st.p, { fontSize: 13, backgroundColor: '#f3f6fa', borderRadius: 8, padding: 8 }]}>{S.gd.reg}</Text> : null}
-        </Bloco>
+        </Bloco> : null}
       </Grade>
 
       <Grade>
