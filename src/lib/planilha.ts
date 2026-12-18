@@ -40,7 +40,7 @@ function abas(S: ReportState): Aba[] {
     { nome: 'Economia', larguras: [36, 12, 12, 14, 24], linhas: [['Indicador', 'SC', 'Brasil', 'Divulgação', 'Efeito na projeção'], ...S.eco.map(e => [e.nome, e.sc, e.br, e.divulgacao, e.efeito])] },
     kv('GD', [
       ['Potência instalada (MW)', S.gd.mw], ['Acréscimo no mês (MW)', S.gd.mwMes], ['Energia compensada no mês (GWh)', S.gd.comp], ['Energia compensada projetada (GWh)', S.gd.compProj],
-      ['Saldo de créditos (MWh)', S.gd.saldo], ['Tarifa B1 sem tributos (R$/kWh)', S.gd.tarifa], ['Efeito sobre o mercado faturado (GWh)', S.gd.efeito], ['Regulatório', S.gd.reg],
+      ['Saldo de créditos (MWh)', S.gd.saldo], ['Tarifa B1 sem tributos (R$/kWh)', S.gd.tarifa], ['Regulatório', S.gd.reg],
     ]),
     kv('ACL', [['Participação do ACL na energia faturada (%)', S.acl.part], ['Participação no mês anterior (%)', S.acl.partAnt], ['Migrações no mês (UCs)', S.acl.ucs], ['Migrações no mês (GWh/ano)', S.acl.gwh], ['Observação', S.acl.obs]]),
     kv('Riscos', [['Contratação (%)', S.riscos.contr], ['Limite inferior de contratação (%)', S.riscos.limInf], ['Limite superior de contratação (%)', S.riscos.limite], ['Parcela B + perdas vs orçamento (R$ mi)', S.riscos.pb], ['Período da Parcela B (ex.: jan–out/26)', S.riscos.pbPeriodo]]),
@@ -190,7 +190,7 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   const ec = tabela('Economia');
   if (ec.length) S.eco = ec.slice(0, 20).map(l => ({ nome: texto(l[0]), sc: texto(l[1] ?? null), br: texto(l[2] ?? null), divulgacao: texto(l[3] ?? null), efeito: texto(l[4] ?? null), mexe: sna(l[5] ?? null) }));
   const gd = kvs('GD');
-  if (gd) S.gd = { mw: numero(gd('Potência')), mwMes: numero(gd('Acréscimo')), comp: numero(gd('Energia compensada no mês')), compProj: numero(gd('Energia compensada projetada')), saldo: numero(gd('Saldo')), tarifa: numero(gd('Tarifa')), efeito: numero(gd('Efeito')), reg: texto(gd('Regulatório')) };
+  if (gd) S.gd = { mw: numero(gd('Potência')), mwMes: numero(gd('Acréscimo')), comp: numero(gd('Energia compensada no mês')), compProj: numero(gd('Energia compensada projetada')), saldo: numero(gd('Saldo')), tarifa: numero(gd('Tarifa')), efeito: null, reg: texto(gd('Regulatório')) };
   const ac = kvs('ACL');
   if (ac) S.acl = { part: numero(ac('Participação do ACL')), partAnt: numero(ac('Participação no mês anterior')), ucs: numero(ac('Migrações no mês (UCs)')), gwh: numero(ac('Migrações no mês (GWh')), obs: texto(ac('Observação')) };
   const ri = kvs('Riscos');

@@ -361,13 +361,13 @@ function Indicadores({ S }: { S: ReportState }) {
           </View>
           <Comentario texto={S.acl.obs} />
         </Bloco>
-        {S.gd.mw != null || S.gd.comp != null || S.gd.saldo != null || S.gd.efeito != null || S.gd.reg.trim() ? <Bloco titulo="Geração distribuída" w={2} dica={`Micro e minigeração na área de concessão.${S.gd.saldo != null ? ' O saldo de créditos é energia que ainda pode ser compensada e reduzir o faturamento.' : ''}`}>
+        {S.gd.mw != null || S.gd.comp != null || S.gd.saldo != null || S.gd.reg.trim() ? <Bloco titulo="Geração distribuída" w={2} dica={`Micro e minigeração na área de concessão.${S.gd.saldo != null ? ' O saldo de créditos é energia que ainda pode ser compensada e reduzir o faturamento.' : ''}`}>
           {(() => {
             const itens = [
               { ic: 'sol' as const, l: 'Potência instalada de GD', v: S.gd.mw == null ? null : `${nf(S.gd.mw, 0)} MW`, sub: S.gd.mwMes == null ? undefined : `${sg(S.gd.mwMes)}${nf(Math.abs(S.gd.mwMes), 1)} MW no mês`, vt: undefined },
               { ic: 'raio' as const, l: 'Energia compensada', v: S.gd.comp == null ? null : `${nf(S.gd.comp, 1)} GWh`, sub: S.gd.comp != null && S.gd.compProj ? `${pcs(S.gd.comp / S.gd.compProj - 1)} vs projetado` : undefined, vt: undefined },
               { ic: 'bateria' as const, l: 'Saldo de créditos', v: S.gd.saldo == null ? null : `${nf(S.gd.saldo / 1000, 0)} mil MWh`, sub: K.saldoRs != null ? `≈ R$ ${nf(K.saldoRs, 0)} mi` : undefined, vt: undefined },
-              { ic: 'fatura' as const, l: 'Efeito no faturado', v: S.gd.efeito == null ? null : `${sg(S.gd.efeito)}${nf(Math.abs(S.gd.efeito), 1)} GWh`, sub: undefined, vt: S.gd.efeito },
+              { ic: 'grafico' as const, l: 'Efeito potencial sobre o mercado anual', v: K.efeitoPot == null ? null : pcs(K.efeitoPot, 2), sub: `quanto o mercado ${Y} diminuiria se todos os créditos fossem consumidos`, vt: undefined },
             ];
             const cheios = itens.filter(x => x.v != null); // o que não foi informado não aparece
             return <>

@@ -73,7 +73,6 @@ export function compararV0(S: ReportState): LinhaV0[] {
   add('gd-comp', 'Geração distribuída', 'Energia compensada de GD', V.gd.comp, S.gd.comp, { un: 'GWh', pct: true });
   add('gd-saldo', 'Geração distribuída', 'Saldo de créditos de GD', V.gd.saldo, S.gd.saldo, { d: 0, un: 'MWh', pct: true });
   add('gd-tarifa', 'Geração distribuída', 'Tarifa B1 (R$/kWh)', V.gd.tarifa, S.gd.tarifa, { d: 5 });
-  add('gd-efeito', 'Geração distribuída', 'Efeito da GD no faturado', V.gd.efeito, S.gd.efeito, { un: 'GWh' });
 
   add('acl-part', 'Mercado livre', 'Participação do ACL', V.acl.part, S.acl.part, { pp: true });
   add('acl-ucs', 'Mercado livre', 'Migrações no mês (UCs)', V.acl.ucs, S.acl.ucs, { d: 0 });

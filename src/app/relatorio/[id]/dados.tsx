@@ -520,9 +520,9 @@ function Gd({ S, set }: { S: ReportState; set: SetFn }) {
         <NumField label="Compensada projetada (GWh)" value={S.gd.compProj} onChange={v => set('gd.compProj', v)} />
         <NumField label="Saldo de créditos (MWh)" value={S.gd.saldo} d={0} onChange={v => set('gd.saldo', v)} />
         <NumField label="Tarifa B1 (R$/kWh)" value={S.gd.tarifa} d={5} onChange={v => set('gd.tarifa', v)} />
-        <NumField label="Efeito no faturado (GWh)" value={S.gd.efeito} onChange={v => set('gd.efeito', v)} />
       </View>
       {K.saldoRs != null ? <Text style={st.muted}>Saldo de créditos ≈ <Text style={{ color: c.ink, fontWeight: '600' }}>R$ {nf(K.saldoRs, 0)} mi</Text> à tarifa B1 vigente (calculado).</Text> : null}
+      {K.efeitoPot != null ? <Text style={st.muted}>Efeito potencial sobre o mercado anual: <Text style={{ color: c.ink, fontWeight: '600' }}>{pcs(K.efeitoPot, 2)}</Text> (calculado): quanto o mercado {S.cfg.ano} diminuiria se todos os créditos fossem consumidos.</Text> : null}
       <Field box={COL} label="Regulatório (novidades, decisões da ANEEL)" value={S.gd.reg} onChange={v => set('gd.reg', v)} multiline />
     </Card>
   );
