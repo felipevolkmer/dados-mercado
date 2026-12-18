@@ -373,7 +373,7 @@ const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 const SECAO_L: Record<string, string> = {
   cfg: 'Cabeçalho', semaforo: 'Semáforo', mudou: 'O que mudou', merc: 'Mercado', premissas: 'Premissas', cenarios: 'Cenários',
   carga: 'Realizado x projetado', fat: 'Realizado x projetado', rec: 'Receita tarifária', clima: 'Clima', eco: 'Economia', focus: 'Economia',
-  gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Contratação e Parcela B', marcos: 'Próximos marcos', nota: 'Nota metodológica', assin: 'Assinatura',
+  gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Contratação', parcelab: 'Parcela B + perdas', marcos: 'Próximos marcos', nota: 'Nota metodológica', assin: 'Assinatura',
 };
 function mescla(base: any, meu: any, deles: any, prefere: 'meu' | 'deles', caminho: string, conflitos: Set<string>): any {
   if (igual(meu, base)) return deles;          // não mexi: fica a versão nova
@@ -382,7 +382,7 @@ function mescla(base: any, meu: any, deles: any, prefere: 'meu' | 'deles', camin
   if (obj(base) && obj(meu) && obj(deles) && Array.isArray(meu) === Array.isArray(deles) && Array.isArray(base) === Array.isArray(meu)
     && (!Array.isArray(meu) || (meu.length === deles.length && meu.length === base.length))) {
     const out: any = Array.isArray(meu) ? [] : {};
-    for (const k of new Set([...Object.keys(base), ...Object.keys(meu), ...Object.keys(deles)])) out[k] = mescla(base[k], meu[k], deles[k], prefere, caminho || k, conflitos);
+    for (const k of new Set([...Object.keys(base), ...Object.keys(meu), ...Object.keys(deles)])) out[k] = mescla(base[k], meu[k], deles[k], prefere, caminho === 'riscos' && k.startsWith('pb') ? 'parcelab' : caminho || k, conflitos);
     return out;
   }
   conflitos.add(caminho);

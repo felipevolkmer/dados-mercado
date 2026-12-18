@@ -79,7 +79,7 @@ export function compararV0(S: ReportState): LinhaV0[] {
   add('acl-gwh', 'Mercado livre', 'Migrações no mês', V.acl.gwh, S.acl.gwh, { un: 'GWh/ano' });
 
   add('contr', 'Contratação', `Contratação ${Y}`, V.riscos.contr, S.riscos.contr, { pp: true });
-  add('pb', 'Parcela B', 'Parcela B + perdas', V.riscos.pb, S.riscos.pb, { rs: true, sentido: 1 });
+  add('pb', 'Parcela B + perdas', 'Parcela B + perdas', V.riscos.pb, S.riscos.pb, { rs: true, sentido: 1 });
 
   for (const p of V.premissas) {
     const a = S.premissas.find(x => x.id === p.id);
