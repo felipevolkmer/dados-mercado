@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MS, ReportState, cabecalhoTxt, calc, fmtD, mercVsV0, metaContr, mm, mudancas, nf, pc, pcs, sg } from '@/lib/model';
 import { compararV0, nomeV0 } from '@/lib/v0';
-import { chClima, chDev, chDonut, chGauge, chPar, chSpark } from '@/lib/charts';
+import { chClima, chDev, chDonut, chGauge, chSpark } from '@/lib/charts';
 import { exportPdf } from '@/lib/pdf';
 import { Btn, Center, Chart, Dropdown, Spinner, c, font, st, tone } from '@/components/ui';
 import { Tag } from '@/components/Meta';
@@ -195,6 +195,8 @@ function Economia({ eco }: { eco: ReportState['eco'] }) {
 
 function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviados: Relatorio[] }) {
   const K = calc(S), Y = S.cfg.ano, t = cabecalhoTxt(S), M = mercVsV0(S), meta = metaContr(S), varProx = S.merc.prox != null && S.merc.ano ? S.merc.prox / S.merc.ano - 1 : null, mud = mudancas(S), dv0 = compararV0(S), lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
+  // Receita e clima, um embaixo do outro: mesma largura e meses alinhados (no celular, proporção mais alta para o texto ficar legível).
+  const { width } = useWindowDimensions(), tam = width < 760 ? { W: 720, H: 330 } : { W: 1000, H: 300 };
   const hist = [...enviados].reverse().filter(x => x.dataReport <= r.dataReport);
   const ptsDesv = hist.filter(x => x.kpi.desv != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.desv as number }));
   const ptsContr = hist.filter(x => x.kpi.contr != null).map(x => ({ label: fmtD(x.dataReport).slice(0, 5), v: x.kpi.contr as number }));
@@ -255,31 +257,27 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
       ) : null}
 
       <Grade>
-        <Bloco titulo="Receita tarifária" w={2} dica={`Desvio de cada mês entre o realizado e o orçamento aprovado (R$ mi). O desvio do ano soma o realizado até ${MS[S.cfg.ref - 1].toLowerCase()} e a projeção dos meses seguintes.`}>
+        <Bloco titulo="Receita tarifária" w={3} dica={`Desvio de cada mês entre o realizado e o orçamento aprovado (R$ mi). O desvio do ano soma o realizado até ${MS[S.cfg.ref - 1].toLowerCase()} e a projeção dos meses seguintes.`}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
             <Num l={`Desvio projetado ${Y}`} v={K.totOrc ? mm(K.desv) : '–'} vt={K.totOrc ? K.desv : null} sub={K.totOrc ? `${pcs(K.desvPct)} do orçamento` : undefined} big />
             <Num l="Assertividade" v={K.totOrc ? pc(K.acc) : '–'} sub={K.totOrc ? `orçado R$ ${nf(K.totOrc / 1000, 3)} bi` : undefined} big />
             <Num l={`Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}`} v={K.orcYtd ? mm(K.ytd) : '–'} vt={K.orcYtd ? K.ytd : null} sub="vs orçamento no período" big />
           </View>
-          <Chart xml={chDev(S)} />
+          <Chart xml={chDev(S, tam)} />
         </Bloco>
       </Grade>
 
       <Grade>
-        <Bloco titulo="Realizado x projetado" w={1} dica={`Carga diária acumulada no mês até ${fmtD(S.cfg.dataBase)} e o último mês faturado, contra a projeção do cenário oficial.`}>
-          <Text style={[st.muted, { fontSize: 12 }]}>Carga do mês (MWh) · <Text style={[{ fontWeight: '700' }, tone(K.cargaDesv)]}>{K.cargaDesv == null ? '–' : pcs(K.cargaDesv)}</Text></Text>
-          <Chart xml={chPar([{ l: 'Projetada', v: S.carga.proj, cor: '#9fb3c8' }, { l: 'Realizada', v: S.carga.real, cor: '#24476b' }], v => nf(v, 0))} />
-          <Text style={[st.muted, { fontSize: 12 }]}>Faturado {S.fat.mes} ({S.cfg.un}) · <Text style={[{ fontWeight: '700' }, tone(K.fatDesv)]}>{K.fatDesv == null ? '–' : pcs(K.fatDesv)}</Text>{S.fat.diasReal != null ? ` · ${nf(S.fat.diasReal, 1)} dias faturados` : ''}</Text>
-          <Chart xml={chPar([{ l: 'Projetado', v: S.fat.proj, cor: '#f6c98a' }, { l: 'Realizado', v: S.fat.real, cor: '#e58a35' }], v => nf(v, 0))} />
-        </Bloco>
-        <Bloco titulo="Clima" w={2} dica={`Sensação térmica média em SC: histórico, ano anterior e ${Y}. Os números são a posição de cada mês no ranking de ${S.clima.n} anos (1ª = mais quente).`}>
-          {S.clima.prevTexto ? (
-            <View style={{ backgroundColor: '#f3f6fa', borderRadius: 8, padding: 10, gap: 2 }}>
-              <Text style={{ fontFamily: font, fontSize: 12, fontWeight: '700', color: c.navy }}>Previsão {S.clima.prevPeriodo}{S.clima.prevFonte ? ` · ${S.clima.prevFonte}` : ''}</Text>
-              <Text style={[st.p, { fontSize: 13.5 }]}>{S.clima.prevTexto}{S.clima.prevEfeito != null ? <Text style={[{ fontWeight: '700' }, tone(S.clima.prevEfeito)]}>  Efeito estimado: {sg(S.clima.prevEfeito)}{nf(Math.abs(S.clima.prevEfeito), 0)} GWh</Text> : null}</Text>
-            </View>
-          ) : null}
-          <Chart xml={chClima(S)} />
+        <Bloco titulo="Clima" w={3} dica={`Sensação térmica média em SC. Os números são a posição de cada mês no ranking de ${S.clima.n} anos (1ª = mais quente).`}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4 }}>
+            {([['Média histórica', '#9a9a9a', true, S.clima.hist], [String(Y - 1), '#1f3f99', false, S.clima.ant], [String(Y), '#e02424', false, S.clima.atu]] as const).filter(x => x[3].some(v => v != null)).map(([l, cor, dash]) => (
+              <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <View style={{ width: 24, borderTopWidth: 3, borderColor: cor, borderStyle: dash ? 'dashed' : 'solid' }} />
+                <Text style={{ fontFamily: font, fontSize: 13, fontWeight: '600', color: c.ink }}>{l}</Text>
+              </View>
+            ))}
+          </View>
+          <Chart xml={chClima(S, tam)} />
         </Bloco>
       </Grade>
 

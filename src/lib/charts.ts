@@ -37,13 +37,17 @@ export function chRec(S: ReportState) {
   return svg(W, H, o);
 }
 
-export function chDev(S: ReportState) {
-  const r = S.cfg.ref, W = 720, H = 320, l = 40, t = 34, b = 26, pw = W - l - 8, ph = H - t - b, C = calc(S), d = C.dev.slice(0, r);
+/** Painel: os dois gráficos mensais (receita e clima) com a mesma largura e os meses na mesma posição. */
+interface Tam { W: number; H: number }
+/** Desvio da receita por mês. Com "painel", mostra os 12 meses nas mesmas colunas do gráfico de clima. */
+export function chDev(S: ReportState, painel?: Tam) {
+  const r = S.cfg.ref, n = painel ? 12 : r, W = painel?.W ?? 720, H = painel?.H ?? 320, l = painel ? 52 : 40, t = 34, b = 26, pw = W - l - (painel ? 14 : 8), ph = H - t - b, C = calc(S), d = C.dev.slice(0, r);
   const mx = Math.max(10, ...d.map(v => Math.abs(v || 0)));
   const stp = [5, 10, 20, 25, 50, 100, 200, 250, 500].find(s => (mx * 1.3) / s <= 4) || 1000, lim = Math.ceil((mx * 1.3) / stp) * stp;
-  const y = (v: number) => t + ph / 2 - (v / lim) * (ph / 2), gw = pw / r, bw = Math.min(48, gw * 0.58);
+  const y = (v: number) => t + ph / 2 - (v / lim) * (ph / 2), gw = pw / n, bw = Math.min(48, gw * 0.58);
   let o = axisY(-lim, lim, stp, y, v => nf(v, 0), W, l);
   o += `<line x1="${l}" x2="${W - 8}" y1="${y(0)}" y2="${y(0)}" stroke="#7d8790" stroke-width="1.3"/>`;
+  for (let i = r; i < n; i++) o += T(l + gw * i + gw / 2, H - 8, MS[i], 'text-anchor="middle" font-size="11.5" fill="#3b4652"');
   d.forEach((v, i) => {
     const cx = l + gw * i + gw / 2;
     o += T(cx, H - 8, MS[i], 'text-anchor="middle" font-size="11.5" fill="#3b4652"');
@@ -101,12 +105,12 @@ function lineCh(series: Serie[], labels: string[], o2: { W?: number; H?: number;
   return svg(W, H, o);
 }
 
-export const chClima = (S: ReportState) => {
+export const chClima = (S: ReportState, painel?: Tam) => {
   const c = S.clima;
   return lineCh(
     [{ v: c.hist, c: '#9a9a9a', dash: true }, { v: c.ant, c: '#1f3f99', lab: c.antR.map(v => (v == null ? null : ord(v))) }, { v: c.atu, c: '#e02424', lab: c.atuR.map(v => (v == null ? null : ord(v))) }],
     MS.map(m => m.toUpperCase()),
-    { yl: 'Sensação térmica média (°C)', rankLbl: true, l: 52, smooth: true, zero: true, H: 330 },
+    { yl: 'Sensação térmica média (°C)', rankLbl: true, l: 52, smooth: true, zero: true, W: painel?.W, H: painel?.H ?? 330 },
   );
 };
 /** Evolução do desvio projetado entre envios (aba Histórico). */
@@ -185,19 +189,5 @@ export function chSpark(pts: { label: string; v: number }[], o2: { cor?: string;
   const lp = pts[pts.length - 1];
   o += `<circle cx="${x(pts.length - 1)}" cy="${y(lp.v)}" r="4" fill="#fff" stroke="${cor}" stroke-width="2.4"/>`;
   o += T(x(pts.length - 1) - 6, y(lp.v) - 10, esc(fmt(lp.v)), `text-anchor="end" font-size="12.5" font-weight="700" fill="${cor}"`);
-  return svg(W, H, o);
-}
-
-/** Barras horizontais de projetado x realizado. */
-export function chPar(itens: { l: string; v: number | null; cor: string }[], fmt: (v: number) => string) {
-  const W = 360, rowH = 38, H = itens.length * rowH + 6, l = 92, r = 70;
-  const mx = Math.max(1, ...itens.map(i => i.v ?? 0));
-  let o = '';
-  itens.forEach((it, k) => {
-    const y = 6 + k * rowH, w = it.v == null ? 0 : ((W - l - r) * it.v) / mx;
-    o += T(0, y + 19, esc(it.l), 'font-size="12" fill="#5d6b78"');
-    o += `<rect x="${l}" y="${y + 4}" width="${W - l - r}" height="22" rx="4" fill="#f1f4f7"/><rect x="${l}" y="${y + 4}" width="${w.toFixed(1)}" height="22" rx="4" fill="${it.cor}"/>`;
-    o += T(l + w + 6, y + 20, it.v == null ? '–' : esc(fmt(it.v)), 'font-size="12" font-weight="700" fill="#24303d"');
-  });
   return svg(W, H, o);
 }
