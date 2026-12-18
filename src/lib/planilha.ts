@@ -44,8 +44,8 @@ function abas(S: ReportState): Aba[] {
     ]),
     kv('ACL', [['Participação do ACL na energia faturada (%)', S.acl.part], ['Participação no mês anterior (%)', S.acl.partAnt], ['Migrações no mês (UCs)', S.acl.ucs], ['Migrações no mês (GWh/ano)', S.acl.gwh], ['Observação', S.acl.obs]]),
     kv('Riscos', [['Contratação (%)', S.riscos.contr], ['Limite inferior de contratação (%)', S.riscos.limInf], ['Limite superior de contratação (%)', S.riscos.limite], ['Parcela B + perdas vs orçamento (R$ mi)', S.riscos.pb], ['Período da Parcela B (ex.: jan–out/26)', S.riscos.pbPeriodo]]),
-    { nome: 'Alertas', larguras: [90, 26], linhas: [['Alerta', 'Pode exigir revisão de cenário? (Sim/Não)'], ...S.riscos.alertas.map(a => [a.texto, a.revisao ? 'Sim' : 'Não'])] },
-    { nome: 'Marcos', larguras: [16, 50, 30], linhas: [['Data (dd/mm/aaaa)', 'Evento', 'Relevância'], ...S.marcos.map(m => [isoBr(m.data), m.evento, m.relevancia])] },
+    ...(S.riscos.alertas.length ? [{ nome: 'Alertas', larguras: [90, 26], linhas: [['Alerta', 'Pode exigir revisão de cenário? (Sim/Não)'], ...S.riscos.alertas.map(a => [a.texto, a.revisao ? 'Sim' : 'Não'])] }] : []),
+    ...(S.marcos.length ? [{ nome: 'Marcos', larguras: [16, 50, 30], linhas: [['Data (dd/mm/aaaa)', 'Evento', 'Relevância'], ...S.marcos.map(m => [isoBr(m.data), m.evento, m.relevancia])] }] : []),
     kv('Textos', [
       ['Leitura 1', S.mudou.bullets[0] || ''], ['Leitura 2', S.mudou.bullets[1] || ''], ['Leitura 3', S.mudou.bullets[2] || ''], ['Observação da receita', S.rec.obs],
       ['Nota metodológica', S.nota], ['Assinatura – nome', S.assin.nome], ['Assinatura – cargo', S.assin.cargo],

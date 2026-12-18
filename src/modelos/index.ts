@@ -27,7 +27,7 @@ export const MODELOS: Modelo[] = [
   {
     id: 'semanal',
     nome: 'Report Mercado semanal',
-    descricao: 'Premissas, realizado x projetado, clima, economia, GD, mercado livre e riscos. Aberto toda segunda, emitido na quinta.',
+    descricao: 'Premissas, realizado x projetado, clima, economia, GD, mercado livre e contratação. Aberto toda segunda, emitido na quinta.',
     cor: '#17324d',
     semanal: true,
     vazio: emptyState, limpar: cleanState, gerarPlanilha, lerPlanilha, html: reportHtml,

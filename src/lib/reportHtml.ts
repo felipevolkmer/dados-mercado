@@ -7,7 +7,7 @@ import {
 } from './model';
 import { chRec, chDev, chClima } from './charts';
 import { LOGO_CELESC } from './logoCelesc';
-import { compararV0, nomeV0 } from './v0';
+import { compararV0 } from './v0';
 import { textoFocus } from './focus';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
@@ -86,8 +86,8 @@ export function reportHtml(S: ReportState) {
   const sec1b = bullets.length ? `<ul>${bullets.map(b => `<li>${br(b)}</li>`).join('')}</ul>` : '';
   // Desvios automáticos em relação ao V0 do ano (premissas do orçamento)
   const dv0 = compararV0(S);
-  const sec1c = !S.v0 ? '' : `<h3>Em relação ao ${esc(nomeV0(S.v0.ano))} (premissas do orçamento, v${S.v0.versao})</h3>${dv0.length
-    ? `<table class="t v0"><colgroup><col style="width:15%"><col style="width:29%"><col style="width:20%"><col style="width:20%"><col style="width:16%"></colgroup><tr><th>Seção</th><th>Indicador</th><th style="text-align:right">${esc(nomeV0(S.v0.ano))}</th><th style="text-align:right">Atual</th><th style="text-align:right">Desvio</th></tr>${dv0.map(l => { const txt = l.delta === 'alterada'; const cl = txt ? '' : ' class="n"'; return `<tr><td>${esc(l.secao)}</td><td>${esc(l.nome)}</td><td${cl}>${esc(l.v0)}</td><td${cl}><b>${esc(l.atual)}</b></td><td class="n"><span class="${l.tom === 'bom' ? 'pos' : l.tom === 'ruim' ? 'neg' : ''}">${esc(l.delta)}</span></td></tr>`; }).join('')}</table>`
+  const sec1c = !S.v0 ? '' : `<h3>Em relação ao orçamento aprovado</h3>${dv0.length
+    ? `<table class="t v0"><colgroup><col style="width:15%"><col style="width:28%"><col style="width:17%"><col style="width:17%"><col style="width:23%"></colgroup><tr><th>Seção</th><th>Indicador</th><th style="text-align:right">Orçado</th><th style="text-align:right">Atual</th><th style="text-align:right">Desvio</th></tr>${dv0.map(l => { const txt = l.delta === 'alterada'; const cl = txt ? '' : ' class="n"'; return `<tr><td>${esc(l.secao)}</td><td>${esc(l.nome)}</td><td${cl}>${esc(l.v0)}</td><td${cl}><b>${esc(l.atual)}</b></td><td class="n"><span class="${l.tom === 'bom' ? 'pos' : l.tom === 'ruim' ? 'neg' : ''}">${esc(l.delta)}</span></td></tr>`; }).join('')}</table>`
     : '<p class="leg">Nenhum item preenchido nos dois lados para comparar.</p>'}`;
 
   // 2. Premissas
@@ -105,7 +105,7 @@ ${S.cenarios.some(c => c.gwh != null) ? `<h3>Histórico de cenários – mercado
 <tr${trc(mFat)}><td>Mercado faturado ${esc(S.fat.mes)} (${esc(u)})</td><td class="n">${n0(S.fat.proj)}</td><td class="n">${n0(S.fat.real)}</td><td class="n">${dev(C.fatDesv)}</td><td>${mudouTag(mFat)}</td></tr>
 <tr${trc(mFat)}><td>Dias faturados – ${esc(S.fat.mes || 'último mês')}</td><td class="n">${n0(S.fat.diasProj, 1)}</td><td class="n">${n0(S.fat.diasReal, 1)}</td><td class="n">${S.fat.diasProj != null && S.fat.diasReal != null ? sg(S.fat.diasReal - S.fat.diasProj) + nf(Math.abs(S.fat.diasReal - S.fat.diasProj), 1) : '–'}</td><td></td></tr>
 <tr${trc(mRec)}><td>Receita tarifária ${per} (R$ mi)</td><td class="n">${C.orcYtd ? nf(C.orcYtd, 1) : '–'}</td><td class="n">${C.realYtd ? nf(C.realYtd, 1) : '–'}</td><td class="n">${C.orcYtd ? `<span class="${C.ytd >= 0 ? 'pos' : 'neg'}">${mm(C.ytd, 1)}</span>` : '–'}</td><td>${mudouTag(mRec)}</td></tr></table>
-<figure><h4>Receita tarifária | orçamento x realizado</h4><p class="cap">${per} • valores em bilhões</p><div class="lg"><span><i style="background:#24476b"></i>Orçamento${S.v0 ? ` (${esc(nomeV0(S.v0.ano))})` : ''}</span><span><i style="background:#e58a35"></i>Realizado</span></div>${chRec(S)}</figure>
+<figure><h4>Receita tarifária | orçamento x realizado</h4><p class="cap">${per} • valores em bilhões</p><div class="lg"><span><i style="background:#24476b"></i>Orçamento aprovado</span><span><i style="background:#e58a35"></i>Realizado</span></div>${chRec(S)}</figure>
 <figure><h4>Receita tarifária | desvio do orçamento</h4><p class="cap">Realizado menos orçamento • ${per} • R$ mi</p>${chDev(S)}</figure>
 ${S.rec.obs.trim() ? `<p>${br(S.rec.obs)}</p>` : ''}`;
   const m3 = mCarga || mFat || mRec || difere(S, x => x.rec.obs);
@@ -145,20 +145,15 @@ ${g.reg.trim() ? `<div class="box${tem && mGd(x => x.reg) ? ' mud' : ''}"><b>Reg
 ${a.obs.trim() ? `<p>${br(a.obs)}</p>` : ''}`;
   const m44 = difere(S, x => x.acl);
 
-  // 5. Impactos e riscos
+  // 5. Contratação e Parcela B
   const rs = S.riscos, lim = rs.limite ?? 105, inf = rs.limInf ?? 100, fx = faixaContr(rs.contr, inf, lim);
   const faixa = `faixa regulatória de ${nf(inf, 0)}% a ${nf(lim, 0)}% (Decreto 5.163/2004)`;
   const contrTxt = rs.contr == null ? '' : `${nf(rs.contr, 1)}% em ${Y}, ${fx === 'dentro' ? `dentro da ${faixa}` : `<span class="alerta">${fx === 'acima' ? 'acima' : 'abaixo'} da ${faixa}</span>`}.`;
   const sec5 = `<ul>
 ${rs.contr != null ? `<li${difere(S, x => x.riscos.contr) && tem ? ' style="background:#fff6e0"' : ''}><b>Contratação:</b> ${contrTxt}</li>` : ''}
 ${rs.pb != null ? `<li${difere(S, x => [x.riscos.pb, x.riscos.pbPeriodo]) && tem ? ' style="background:#fff6e0"' : ''}><b>Parcela B + perdas:</b> ${mm(rs.pb)} ${rs.pb >= 0 ? 'acima' : 'abaixo'} do orçamento${rs.pbPeriodo ? ` (${esc(rs.pbPeriodo)})` : ''}.</li>` : ''}
-${rs.alertas.filter(x => x.texto.trim()).map((x, i) => `<li${difere(S, y => y.riscos.alertas[i]) && tem ? ' style="background:#fff6e0"' : ''}>${x.revisao ? '<span class="alerta">⚠ Pode exigir revisão de cenário.</span> ' : ''}${br(x.texto)}</li>`).join('')}
 </ul>`;
-  const m5 = difere(S, x => x.riscos);
-
-  // 6. Próximos marcos
-  const sec6 = S.marcos.length ? `<table class="t"><tr><th>Data</th><th>Evento</th><th>Relevância</th></tr>${S.marcos.map((m, i) => `<tr${trc(difere(S, x => x.marcos[i]))}><td style="white-space:nowrap">${esc(/^\d{4}-\d{2}-\d{2}$/.test(m.data) ? fmtD(m.data) : m.data)}</td><td>${vz(m.evento)}</td><td>${vz(m.relevancia)}</td></tr>`).join('')}</table>` : '<p class="vz">Nenhum marco informado.</p>';
-  const m6 = difere(S, x => x.marcos);
+  const m5 = difere(S, x => ({ ...x.riscos, alertas: null }));
 
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(nome)}</title><style>${CSS}</style></head><body>
 <table class="pg"><thead><tr><td><div class="hdr"><img src="${LOGO_CELESC}" alt="Celesc"><div><b>Diretoria de Regulação</b>${esc(nome)}</div></div></td></tr></thead><tbody><tr><td>
@@ -174,9 +169,8 @@ ${h2('3. Realizado x projetado', m3)}${sec3}
 <h3>4.2 Economia${tem && !m42 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec42}${sec42b}
 <h3>4.3 Geração distribuída${tem && !m43 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec43}
 <h3>4.4 Migração para o mercado livre${tem && !m44 ? '<span class="sec-ok">· sem alteração</span>' : ''}</h3>${sec44}
-${h2('5. Impactos e riscos', m5)}${sec5}
-${h2('6. Próximos marcos', m6)}${sec6}
-<h2>7. Nota metodológica</h2><p class="nota">${br(S.nota)}</p>
+${h2('5. Contratação e Parcela B', m5)}${sec5}
+<h2>6. Nota metodológica</h2><p class="nota">${br(S.nota)}</p>
 ${S.assin.nome ? `<div class="ass"><b>${esc(S.assin.nome)}</b><span>${esc(S.assin.cargo)}</span></div>` : ''}
 </td></tr></tbody></table>
 </body></html>`;

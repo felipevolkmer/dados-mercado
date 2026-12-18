@@ -167,31 +167,6 @@ export function chDonut(p: number | null, cores: [string, string] = ['#f2a516', 
   return svg(W, H, o);
 }
 
-/** Linha com área (evolução entre reports). */
-export function chSpark(pts: { label: string; v: number }[], o2: { cor?: string; fmt?: (v: number) => string; W?: number; H?: number; zero?: boolean } = {}) {
-  const { cor = '#24476b', fmt = (v: number) => nf(v, 0), W = 560, H = 170, zero = false } = o2;
-  if (pts.length < 2) return '';
-  const l = 8, r = 8, t = 26, b = 24, vs = pts.map(p => p.v);
-  let lo = Math.min(...vs), hi = Math.max(...vs);
-  if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
-  if (hi === lo) { hi += 1; lo -= 1; }
-  const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
-  const x = (i: number) => l + (i / (pts.length - 1)) * (W - l - r), y = (v: number) => t + (H - t - b) * (1 - (v - lo) / (hi - lo));
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join('');
-  let o = `<defs><linearGradient id="g${cor.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor}" stop-opacity=".28"/><stop offset="1" stop-color="${cor}" stop-opacity="0"/></linearGradient></defs>`;
-  if (zero && lo < 0 && hi > 0) o += `<line x1="${l}" x2="${W - r}" y1="${y(0)}" y2="${y(0)}" stroke="#c5ced8" stroke-dasharray="4 4"/>`;
-  o += `<path d="${d}L${x(pts.length - 1).toFixed(1)} ${H - b}L${x(0)} ${H - b}Z" fill="url(#g${cor.slice(1)})"/>`;
-  o += `<path d="${d}" fill="none" stroke="${cor}" stroke-width="2.4" stroke-linejoin="round"/>`;
-  const step = Math.ceil(pts.length / 6);
-  pts.forEach((p, i) => {
-    if (i % step === 0 || i === pts.length - 1) o += T(x(i), H - 6, esc(p.label), `text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}" font-size="11" fill="#8a96a3"`);
-  });
-  const lp = pts[pts.length - 1];
-  o += `<circle cx="${x(pts.length - 1)}" cy="${y(lp.v)}" r="4" fill="#fff" stroke="${cor}" stroke-width="2.4"/>`;
-  o += T(x(pts.length - 1) - 6, y(lp.v) - 10, esc(fmt(lp.v)), `text-anchor="end" font-size="12.5" font-weight="700" fill="${cor}"`);
-  return svg(W, H, o);
-}
-
 /** Barras horizontais de projetado x realizado. */
 export function chPar(itens: { l: string; v: number | null; cor: string }[], fmt: (v: number) => string) {
   const W = 360, rowH = 38, H = itens.length * rowH + 6, l = 92, r = 70;

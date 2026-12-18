@@ -42,11 +42,11 @@ export function compararV0(S: ReportState): LinhaV0[] {
   const V = S.v0?.state;
   if (!V) return [];
   const Y = S.cfg.ano, u = S.cfg.un, r = S.cfg.ref, out: LinhaV0[] = [];
-  const add = (id: string, secao: string, nome: string, a: N, b: N, o: { d?: number; un?: string; pct?: boolean; pp?: boolean; sentido?: 1 | -1 } = {}) => {
+  const add = (id: string, secao: string, nome: string, a: N, b: N, o: { d?: number; un?: string; pct?: boolean; pp?: boolean; rs?: boolean; sentido?: 1 | -1 } = {}) => {
     if (a == null || b == null) return;
-    const d = o.d ?? 1, dv = b - a, un = o.un ? ` ${o.un}` : '';
-    const delta = Math.abs(dv) < 1e-9 ? 'igual' : `${sg(dv)}${nf(Math.abs(dv), d)}${o.pp ? ' p.p.' : un}${o.pct && a !== 0 ? ` (${sg(dv)}${nf(Math.abs(dv / a) * 100, 1)}%)` : ''}`;
-    out.push({ id, secao, nome, v0: `${nf(a, d)}${o.pp ? '%' : un}`, atual: `${nf(b, d)}${o.pp ? '%' : un}`, delta, tom: o.sentido && Math.abs(dv) > 1e-9 ? (dv * o.sentido > 0 ? 'bom' : 'ruim') : null });
+    const d = o.d ?? 1, dv = b - a, un = o.rs ? ' mi' : o.un ? ` ${o.un}` : '', rs = o.rs ? 'R$ ' : '';
+    const delta = Math.abs(dv) < 1e-9 ? 'igual' : `${sg(dv)}${rs}${nf(Math.abs(dv), d)}${o.pp ? ' p.p.' : un}${o.pct && a !== 0 ? ` (${sg(dv)}${nf(Math.abs(dv / a) * 100, 1)}%)` : ''}`;
+    out.push({ id, secao, nome, v0: `${rs}${nf(a, d)}${o.pp ? '%' : un}`, atual: `${rs}${nf(b, d)}${o.pp ? '%' : un}`, delta, tom: o.sentido && Math.abs(dv) > 1e-9 ? (dv * o.sentido > 0 ? 'bom' : 'ruim') : null });
   };
 
   add('merc-ano', 'Mercado', `Mercado ${Y}`, V.merc.ano, S.merc.ano, { d: 0, un: u, pct: true, sentido: 1 });
@@ -55,14 +55,14 @@ export function compararV0(S: ReportState): LinhaV0[] {
   const KV = calc({ ...S, rec: { ...S.rec, orc: V.rec.orc } });
   const orcV = V.rec.orc.reduce<number>((a, x) => a + (x ?? 0), 0);
   if (orcV) {
-    add('rec-ano', 'Receita tarifária', `Receita ${Y} (realizado + projeção, R$ mi)`, orcV, KV.totProj || null, { pct: true, sentido: 1 });
+    add('rec-ano', 'Receita tarifária', `Receita ${Y} (realizado + projeção)`, orcV, KV.totProj || null, { rs: true, pct: true, sentido: 1 });
     const orcYtd = V.rec.orc.slice(0, r).reduce<number>((a, x) => a + (x ?? 0), 0);
     const realYtd = S.rec.real.slice(0, r).some(x => x != null) ? S.rec.real.slice(0, r).reduce<number>((a, x) => a + (x ?? 0), 0) : null;
-    add('rec-ytd', 'Receita tarifária', `Receita acumulada jan–${MS[r - 1].toLowerCase()} (R$ mi)`, orcYtd || null, realYtd, { pct: true, sentido: 1 });
+    add('rec-ytd', 'Receita tarifária', `Receita acumulada jan–${MS[r - 1].toLowerCase()}`, orcYtd || null, realYtd, { rs: true, pct: true, sentido: 1 });
   }
 
   const meses = MS.map((_, i) => i).filter(i => i < r && S.clima.atu[i] != null && V.clima.atu[i] != null);
-  if (meses.length) add('clima', 'Clima', `Sensação térmica média jan–${MS[meses[meses.length - 1]].toLowerCase()} (°C)`, media(meses.map(i => V.clima.atu[i])), media(meses.map(i => S.clima.atu[i])), { un: '°C' });
+  if (meses.length) add('clima', 'Clima', `Sensação térmica média jan–${MS[meses[meses.length - 1]].toLowerCase()}`, media(meses.map(i => V.clima.atu[i])), media(meses.map(i => S.clima.atu[i])), { un: '°C' });
 
   for (const e of V.eco) {
     const a = S.eco.find(x => norm(x.nome) === norm(e.nome));
@@ -72,23 +72,25 @@ export function compararV0(S: ReportState): LinhaV0[] {
     add(`eco-br-${norm(e.nome)}`, 'Economia', `${e.nome} – Brasil`, parseNum(e.br), parseNum(a.br), { pp: pp(e.br) || pp(a.br) });
   }
 
-  add('gd-mw', 'Geração distribuída', 'Potência instalada', V.gd.mw, S.gd.mw, { d: 0, un: 'MW', pct: true });
-  add('gd-comp', 'Geração distribuída', 'Energia compensada', V.gd.comp, S.gd.comp, { un: 'GWh', pct: true });
-  add('gd-saldo', 'Geração distribuída', 'Saldo de créditos', V.gd.saldo, S.gd.saldo, { d: 0, un: 'MWh', pct: true });
+  add('gd-mw', 'Geração distribuída', 'Potência instalada de GD', V.gd.mw, S.gd.mw, { d: 0, un: 'MW', pct: true });
+  add('gd-comp', 'Geração distribuída', 'Energia compensada de GD', V.gd.comp, S.gd.comp, { un: 'GWh', pct: true });
+  add('gd-saldo', 'Geração distribuída', 'Saldo de créditos de GD', V.gd.saldo, S.gd.saldo, { d: 0, un: 'MWh', pct: true });
   add('gd-tarifa', 'Geração distribuída', 'Tarifa B1 (R$/kWh)', V.gd.tarifa, S.gd.tarifa, { d: 5 });
-  add('gd-efeito', 'Geração distribuída', 'Efeito no faturado', V.gd.efeito, S.gd.efeito, { un: 'GWh' });
+  add('gd-efeito', 'Geração distribuída', 'Efeito da GD no faturado', V.gd.efeito, S.gd.efeito, { un: 'GWh' });
 
   add('acl-part', 'Mercado livre', 'Participação do ACL', V.acl.part, S.acl.part, { pp: true });
   add('acl-ucs', 'Mercado livre', 'Migrações no mês (UCs)', V.acl.ucs, S.acl.ucs, { d: 0 });
   add('acl-gwh', 'Mercado livre', 'Migrações no mês', V.acl.gwh, S.acl.gwh, { un: 'GWh/ano' });
 
   add('contr', 'Contratação e Parcela B', `Contratação ${Y}`, V.riscos.contr, S.riscos.contr, { pp: true });
-  add('pb', 'Contratação e Parcela B', 'Parcela B + perdas vs orçamento (R$ mi)', V.riscos.pb, S.riscos.pb, { sentido: 1 });
+  add('pb', 'Contratação e Parcela B', 'Parcela B + perdas', V.riscos.pb, S.riscos.pb, { rs: true, sentido: 1 });
 
   for (const p of V.premissas) {
     const a = S.premissas.find(x => x.id === p.id);
     if (!a || !p.valor.trim() || !a.valor.trim()) continue;
-    if (norm(a.valor) !== norm(p.valor)) out.push({ id: `prem-${p.id}`, secao: 'Premissas', nome: p.nome || a.nome, v0: p.valor, atual: a.valor, delta: 'alterada', tom: null });
+    // Limite de contratação: compara só os percentuais (citar ou não o decreto não é mudança).
+    const chave = (t: string) => (p.id === 'limite' ? (t.match(/\d+(?:,\d+)?(?=\s*%)/g) || [norm(t)]).join('|') : norm(t));
+    if (chave(a.valor) !== chave(p.valor)) out.push({ id: `prem-${p.id}`, secao: 'Premissas', nome: p.nome || a.nome, v0: p.valor, atual: a.valor, delta: 'alterada', tom: null });
   }
   return out;
 }

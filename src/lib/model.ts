@@ -265,10 +265,10 @@ export function difere(S: ReportState, pegar: (x: PrevSnap) => unknown): boolean
 }
 
 /* ---------- pendências ---------- */
-export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' | 'economia' | 'gd' | 'acl' | 'riscos' | 'marcos' | 'nota';
+export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' | 'economia' | 'gd' | 'acl' | 'riscos' | 'nota';
 export function missing(S: ReportState): Record<SecId, number> {
   const r = S.cfg.ref, C = calc(S);
-  const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, marcos: 0, nota: 0 };
+  const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, nota: 0 };
   if (!S.mudou.bullets.some(b => b.trim())) m.mudou++;
   [S.merc.ano, S.merc.prox].forEach(v => { if (v == null) m.premissas++; });
   S.premissas.forEach(p => { if (!p.valor) m.premissas++; });
@@ -280,7 +280,6 @@ export function missing(S: ReportState): Record<SecId, number> {
   [S.gd.mw, S.gd.saldo].forEach(v => { if (v == null) m.gd++; });
   if (S.acl.part == null) m.acl++;
   if (S.riscos.contr == null) m.riscos++;
-  if (!S.marcos.length) m.marcos++;
   return m;
 }
 
@@ -370,7 +369,7 @@ const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 const SECAO_L: Record<string, string> = {
   cfg: 'Cabeçalho', semaforo: 'Semáforo', mudou: 'O que mudou', merc: 'Mercado', premissas: 'Premissas', cenarios: 'Cenários',
   carga: 'Realizado x projetado', fat: 'Realizado x projetado', rec: 'Receita tarifária', clima: 'Clima', eco: 'Economia', focus: 'Economia',
-  gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Impactos e riscos', marcos: 'Próximos marcos', nota: 'Nota metodológica', assin: 'Assinatura',
+  gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Contratação e Parcela B', marcos: 'Próximos marcos', nota: 'Nota metodológica', assin: 'Assinatura',
 };
 function mescla(base: any, meu: any, deles: any, prefere: 'meu' | 'deles', caminho: string, conflitos: Set<string>): any {
   if (igual(meu, base)) return deles;          // não mexi: fica a versão nova
