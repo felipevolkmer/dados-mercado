@@ -44,6 +44,7 @@ export interface ReportState {
   premissas: Premissa[];
   cenarios: CenarioHist[];
   /** Seção 3. */
+  /** Carga acumulada no ano, em GWh. */
   carga: { proj: N; real: N };
   fat: { mes: string; proj: N; real: N; diasProj: N; diasReal: N };
   rec: { orc: N[]; real: N[]; proj: N[]; obs: string };
@@ -218,7 +219,7 @@ export function indicadores(S: PrevSnap): Indicador[] {
     { id: 'desvio', nome: `Desvio de receita tarifária ${Y}`, txt: C.totOrc ? mm(C.desv) : '', n: C.totOrc ? Math.round(C.desv) : null, un: 'R$ mi' },
     { id: 'realizado-ate', nome: 'Receita realizada até', txt: `${mes}/${yy(Y)}`, n: null, un: '' },
     { id: 'contratacao', nome: `Contratação ${Y}`, txt: S.riscos.contr == null ? '' : `${nf(S.riscos.contr, 1)}%`, n: S.riscos.contr, un: 'p.p.' },
-    { id: 'carga', nome: 'Carga diária (acumulado do mês)', txt: C.cargaDesv == null ? '' : `${pcs(C.cargaDesv)} vs projetado`, n: C.cargaDesv == null ? null : Math.round(C.cargaDesv * 1000) / 10, un: 'p.p.' },
+    { id: 'carga', nome: 'Carga (acumulado do ano)', txt: C.cargaDesv == null ? '' : `${pcs(C.cargaDesv)} vs projetado`, n: C.cargaDesv == null ? null : Math.round(C.cargaDesv * 1000) / 10, un: 'p.p.' },
     { id: 'faturado', nome: `Mercado faturado ${S.fat.mes}`.trim(), txt: C.fatDesv == null ? '' : `${pcs(C.fatDesv)} vs projetado`, n: C.fatDesv == null ? null : Math.round(C.fatDesv * 1000) / 10, un: 'p.p.' },
     { id: 'clima-prev', nome: 'Previsão climática', txt: [S.clima.prevPeriodo, S.clima.prevTexto].filter(Boolean).join(': '), n: null, un: '' },
     ...S.eco.filter(e => e.nome).map((e, i) => ({ id: `eco-${i}-${e.nome}`, nome: e.nome, txt: [e.sc && `SC ${e.sc}`, e.br && `BR ${e.br}`].filter(Boolean).join(' · '), n: null, un: '' })),

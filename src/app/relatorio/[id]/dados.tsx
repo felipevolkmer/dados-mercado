@@ -21,7 +21,7 @@ const SECS: { id: SecId; t: string; d: string }[] = [
   { id: 'cabecalho', t: 'Cabeçalho', d: 'Número, datas e título do relatório.' },
   { id: 'mudou', t: 'O que mudou', d: 'As tabelas são montadas sozinhas, comparando com o report anterior e com o V0 do ano. Escreva 2 ou 3 bullets de leitura.' },
   { id: 'premissas', t: 'Premissas vigentes', d: 'Painel fixo. Premissa alterada fica destacada e vai para a seção 1.' },
-  { id: 'realizado', t: 'Realizado x projetado', d: 'Carga diária acumulada, último mês faturado e receita tarifária mês a mês.' },
+  { id: 'realizado', t: 'Realizado x projetado', d: 'Carga acumulada no ano, último mês faturado e receita tarifária mês a mês.' },
   { id: 'clima', t: '4.1 Clima', d: 'Sensação térmica, ranking, previsão para os próximos meses e efeito estimado.' },
   { id: 'economia', t: '4.2 Economia', d: 'Focus, produção industrial, varejo e serviços: data da divulgação e se mexe na projeção.' },
   { id: 'gd', t: '4.3 Geração distribuída', d: 'Potência instalada, energia compensada, saldo de créditos e regulatório.' },
@@ -340,10 +340,10 @@ function Realizado({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
   return (
     <>
       <Card style={{ padding: 16, gap: 14 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga diária – acumulado do mês até {fmtD(S.cfg.data)}</Text>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Carga – acumulado do ano, de janeiro até {fmtD(S.cfg.data)}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
-          <NumField label="Projetada (MWh)" value={S.carga.proj} d={0} onChange={v => set('carga.proj', v)} />
-          <NumField label="Realizada (MWh)" value={S.carga.real} d={0} onChange={v => set('carga.real', v)} />
+          <NumField label="Projetada (GWh)" value={S.carga.proj} d={0} onChange={v => set('carga.proj', v)} />
+          <NumField label="Realizada (GWh)" value={S.carga.real} d={0} onChange={v => set('carga.real', v)} />
           <Text style={[{ fontFamily: font, fontSize: 15, fontWeight: '700', paddingBottom: 8 }, tone(K.cargaDesv)]}>{K.cargaDesv == null ? '' : `${pcs(K.cargaDesv)} vs projetado`}</Text>
         </View>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Último mês faturado</Text>
