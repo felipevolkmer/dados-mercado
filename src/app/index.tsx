@@ -20,6 +20,7 @@ export default function Painel() {
   const [escolhido, setEscolhido] = useState('');
   const [S, setS] = useState<{ id: string; st: ReportState } | null>(null);
   const [erro, setErro] = useState('');
+  const [gerando, setGerando] = useState(false);
 
   // Reports do modelo semanal, do mais novo para o mais antigo. Enviados primeiro para o painel.
   const semanais = useMemo(() => relatorios.filter(r => r.origem === 'relatorio').sort((a, b) => (b.dataReport + b.createdAt).localeCompare(a.dataReport + a.createdAt)), [relatorios]);
@@ -35,7 +36,7 @@ export default function Painel() {
 
   if (!listaPronta) return <Center><Spinner /></Center>;
   const pronto = S && atual && S.id === atual.id ? S.st : null;
-  const pdf = async () => { if (!pronto) return; try { await exportPdf(pronto); } catch (e: any) { setErro(e?.message || 'Não foi possível gerar o PDF.'); } };
+  const pdf = async () => { if (!pronto || gerando) return; setGerando(true); setErro(''); try { await exportPdf(pronto); } catch (e: any) { setErro(e?.message || 'Não foi possível gerar o PDF.'); } finally { setGerando(false); } };
   const nome = (perfil?.name || '').split(' ')[0];
 
   return (
@@ -57,7 +58,7 @@ export default function Painel() {
                 <Dropdown label="Report" value={atual.id} minWidth={narrow ? 260 : 340} onChange={v => setEscolhido(v)}
                   options={semanais.filter(r => r.status === 'enviado' || pode.criar).map(r => ({ v: r.id, l: `${nomeRel(r)}${r.status !== 'enviado' ? ` (${STATUS_REL[r.status].l.toLowerCase()})` : ''}` }))} />
               ) : null}
-              <Btn label={narrow ? "↓ PDF completo" : "↓ Baixar PDF do relatório completo"} kind="pri" disabled={!pronto} onPress={pdf} style={{ backgroundColor: '#f2a516', borderColor: '#f2a516', minHeight: 44 }} />
+              <Btn label={gerando ? 'Gerando PDF…' : narrow ? '↓ PDF completo' : '↓ Baixar PDF do relatório completo'} kind="pri" disabled={!pronto || gerando} onPress={pdf} style={{ backgroundColor: '#f2a516', borderColor: '#f2a516', minHeight: 44 }} />
             </View>
           ) : null}
         </View>

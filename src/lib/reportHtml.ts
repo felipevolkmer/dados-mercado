@@ -25,7 +25,8 @@ const tabela = (cols: { t: string; n?: boolean }[], linhas: Linha[]) => {
 
 const CSS = `
 @page{size:A4;margin:12mm 15mm 16mm}
-*{box-sizing:border-box}
+/* Na impressão, mantém as cores de fundo (legendas, cabeçalhos de tabela, destaques). */
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;font:12.5px/1.5 Inter,Calibri,Arial,sans-serif;color:#1c2530;background:#fff}
 h1{font-size:18px;margin:0 0 2px;color:#17324d}
 .sub{font-size:12px;color:#5d6b78;margin:0 0 12px}

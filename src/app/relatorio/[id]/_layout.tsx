@@ -19,6 +19,7 @@ export default function RelatorioLayout() {
   const versao = v ? Number(v) : null;
   const [modal, setModal] = useState<'' | 'salvar' | 'aprovacao' | 'devolver' | 'aprovar' | 'descartar' | 'excluir'>('');
   const [excluindo, setExcluindo] = useState(false);
+  const [gerando, setGerando] = useState(false);
   const [msg, setMsg] = useState('');
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500); };
 
@@ -62,7 +63,7 @@ export default function RelatorioLayout() {
               </Text>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: '100%' }}>
-              <Btn label="Baixar PDF" onPress={() => exportPdf(S).catch(e => flash(e?.message || 'Não foi possível gerar o PDF.'))} />
+              <Btn label={gerando ? 'Gerando PDF…' : 'Baixar PDF'} disabled={gerando} onPress={() => { setGerando(true); exportPdf(S).catch(e => flash(e?.message || 'Não foi possível gerar o PDF.')).finally(() => setGerando(false)); }} />
               {editavel ? <Btn label="Salvar versão" kind={alterado ? 'pri' : 'sec'} disabled={!alterado} onPress={() => setModal('salvar')} /> : null}
               {editavel && meta.status === 'rascunho' ? <Btn label="Enviar para aprovação" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('aprovacao')} /> : null}
               {vendoVersao == null && emAprovacao && (pode.aprovar || pode.editar(meta)) ? <Btn label={pode.aprovar ? 'Devolver' : 'Voltar para rascunho'} onPress={() => setModal('devolver')} /> : null}
