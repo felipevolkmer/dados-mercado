@@ -269,10 +269,10 @@ export function difere(S: ReportState, pegar: (x: PrevSnap) => unknown): boolean
 }
 
 /* ---------- pendências ---------- */
-export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' | 'economia' | 'gd' | 'acl' | 'riscos' | 'nota';
+export type SecId = 'cabecalho' | 'mudou' | 'premissas' | 'realizado' | 'clima' | 'economia' | 'gd' | 'acl' | 'riscos' | 'parcelab' | 'nota';
 export function missing(S: ReportState): Record<SecId, number> {
   const r = S.cfg.ref, C = calc(S);
-  const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, nota: 0 };
+  const m: Record<SecId, number> = { cabecalho: 0, mudou: 0, premissas: 0, realizado: 0, clima: 0, economia: 0, gd: 0, acl: 0, riscos: 0, parcelab: 0, nota: 0 };
   if (!S.mudou.bullets.some(b => b.trim())) m.mudou++;
   [S.merc.ano, S.merc.prox].forEach(v => { if (v == null) m.premissas++; });
   S.premissas.forEach(p => { if (!p.valor) m.premissas++; });
