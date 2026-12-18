@@ -40,6 +40,7 @@ tr.mud td:first-child{box-shadow:inset 3px 0 0 #f2a516}
 .sem div{flex:1;border-radius:8px;padding:8px 10px;border:1px solid #e1e6eb}
 .sem b{display:block;font-size:11px;color:#5d6b78;font-weight:600}
 .sem span{white-space:nowrap}
+.sem i+i{margin-top:0}
 .sem i{display:block;font-style:normal;font-size:12.5px;font-weight:600;margin-top:3px}
 .leg{font-size:10.5px;color:#6b7785;margin:0 0 6px}
 figure{margin:8px 0 14px;break-inside:avoid;page-break-inside:avoid}
@@ -72,7 +73,7 @@ export function reportHtml(S: ReportState) {
   // 0. Cabeçalho
   const sem = (['mercado', 'receita', 'contratacao'] as const).map(k => {
     const nome = k === 'mercado' ? `Mercado ${Y}` : k === 'receita' ? `Receita tarifária ${Y}` : `Contratação ${Y}`;
-    return `<div><b>${nome}</b><i>${esc(st[k]).replace(/\(.*\)$/, '<span>$&</span>')}</i></div>`;
+    return `<div><b>${nome}</b><i>${esc(st[k]).replace(/\(.*\)$/, '<span>$&</span>')}</i>${k === 'mercado' && st.mercadoDesvio ? `<i>${esc(st.mercadoDesvio).replace(/\(.*\)$/, '<span>$&</span>')}</i>` : ''}</div>`;
   }).join('');
 
   // 1. O que mudou
@@ -92,7 +93,7 @@ export function reportHtml(S: ReportState) {
   const prem = premissasTodas(S);
   const premM = prem.map(p => premissaMudou(S, p));
   const sec2 = `<p class="leg">Painel fixo. Premissas alteradas na semana aparecem destacadas e também na seção 1.</p>
-<table class="t"><tr><th>Premissa</th><th>Valor vigente</th><th>Fonte / data</th><th>Alterada?</th></tr>${prem.map((p, i) => `<tr${trc(premM[i])}><td>${esc(p.nome)}</td><td>${vz(p.valor)}${p.valor && p.vsV0 ? ` (${esc(p.vsV0)})` : ''}</td><td>${vz(p.fonte)}</td><td>${premM[i] ? '<b>Sim</b>' : 'Não'}</td></tr>`).join('')}</table>
+<table class="t"><tr><th>Premissa</th><th>Valor vigente</th><th>Fonte / data</th><th>Alterada?</th></tr>${prem.map((p, i) => `<tr${trc(premM[i])}><td>${esc(p.nome)}</td><td>${vz(p.valor)}${p.valor && p.vsV0 ? ` · ${esc(p.vsV0)}` : ''}</td><td>${vz(p.fonte)}</td><td>${premM[i] ? '<b>Sim</b>' : 'Não'}</td></tr>`).join('')}</table>
 ${S.cenarios.some(c => c.gwh != null) ? `<h3>Histórico de cenários – mercado ${Y}</h3><table class="t"><tr><th>Cenário</th><th>Data-base</th><th style="text-align:right">Mercado (${esc(u)})</th><th style="text-align:right">Var. vs ${Y - 1}</th></tr>${S.cenarios.map((c, i) => `<tr${trc(difere(S, x => x.cenarios[i]))}><td>${esc(c.nome)}</td><td>${vz(c.dataBase)}</td><td class="n">${n0(c.gwh)}</td><td class="n">${c.vari == null ? '–' : sg(c.vari) + nf(Math.abs(c.vari), 1) + '%'}</td></tr>`).join('')}</table>` : ''}`;
 
   // 3. Realizado x projetado

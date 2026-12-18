@@ -171,12 +171,16 @@ export const metaContr = (S: ReportState): N => (S.v0 && S.v0.ano === S.cfg.ano 
 export function mercVsV0(S: PrevSnap & { v0?: V0Snap | null }) {
   const V = S.v0 && S.v0.ano === S.cfg.ano ? S.v0.state.merc : null;
   const rel = (a: N, b: N | undefined): N => (a != null && b ? a / b - 1 : null);
-  return { nome: `V0-${S.cfg.ano}`, ano: rel(S.merc.ano, V?.ano), prox: rel(S.merc.prox, V?.prox), orcAno: V?.ano ?? null };
+  const ano = rel(S.merc.ano, V?.ano), prox = rel(S.merc.prox, V?.prox);
+  // Mesmo formato da receita: "desvio –0,5% (valor)"; entre parênteses, o mercado do V0.
+  const txt = (d: N, v: N | undefined) => (d == null ? '' : `desvio ${pcs(d)} (${nf(v ?? null, 0)} ${S.cfg.un})`);
+  return { ano, prox, txtAno: txt(ano, V?.ano), txtProx: txt(prox, V?.prox) };
 }
 export function cabecalhoTxt(S: ReportState) {
   const M = mercVsV0(S), C = calc(S), u = S.cfg.un, lim = S.riscos.limite ?? 105, inf = S.riscos.limInf ?? 100;
   return {
-    mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}${M.ano != null ? ` (${pcs(M.ano)} vs ${M.nome})` : ''}`,
+    mercado: S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${u}`,
+    mercadoDesvio: M.txtAno,
     receita: C.totOrc ? `desvio ${pcs(C.desvPct)} (${mm(C.desv)})` : '–',
     contratacao: S.riscos.contr == null ? '–' : `${nf(S.riscos.contr, 1)}% (faixa ${nf(inf, 0)}–${nf(lim, 0)}%)`,
   };
@@ -185,10 +189,10 @@ export function cabecalhoTxt(S: ReportState) {
 /** Premissas automáticas (cenário oficial e receita) seguidas das premissas editáveis. */
 export function premissasTodas(S: PrevSnap & { v0?: V0Snap | null }): Premissa[] {
   const C = calc(S), Y = S.cfg.ano, u = S.cfg.un;
-  const M = mercVsV0(S), pv = (v: N) => (v == null ? '' : `${pcs(v)} vs ${M.nome}`);
+  const M = mercVsV0(S);
   const auto: Premissa[] = [
-    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}`, vsV0: pv(M.ano), fonte: S.merc.aprovado, alterada: '' },
-    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, vsV0: pv(M.prox), fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}`, vsV0: M.txtAno, fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, vsV0: M.txtProx, fonte: S.merc.aprovado, alterada: '' },
     { id: 'receita', nome: `Receita tarifária ${Y}`, valor: C.totOrc ? `Orçada R$ ${nf(C.totOrc / 1000, 3)} bi; projetada R$ ${nf(C.totProj / 1000, 3)} bi` : '', fonte: `Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}/${yy(Y)}`, alterada: '' },
   ];
   return [...auto, ...S.premissas];

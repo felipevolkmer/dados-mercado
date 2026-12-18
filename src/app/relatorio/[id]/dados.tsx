@@ -281,7 +281,7 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
         <Field box={COL} label="Fonte / aprovação do cenário (ex.: Revisão nov/26, aprovada)" value={S.merc.aprovado} onChange={v => set('merc.aprovado', v)} />
         {auto.map(p => (
           <Text key={p.id} style={[st.muted, { fontSize: 13 }]}>
-            {p.nome}: <Text style={{ color: c.ink }}>{p.valor || '–'}{p.valor && p.vsV0 ? ` (${p.vsV0})` : ''}</Text>{premissaMudou(S, p) ? <Text style={{ color: '#b7791f', fontWeight: '700' }}>  · alterada</Text> : null}
+            {p.nome}: <Text style={{ color: c.ink }}>{p.valor || '–'}{p.valor && p.vsV0 ? ` · ${p.vsV0}` : ''}</Text>{premissaMudou(S, p) ? <Text style={{ color: '#b7791f', fontWeight: '700' }}>  · alterada</Text> : null}
           </Text>
         ))}
       </Card>

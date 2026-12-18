@@ -237,8 +237,7 @@ function Indicadores({ S, r, enviados }: { S: ReportState; r: Relatorio; enviado
           <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4', gap: 2 }}>
             <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Mercado {Y}</Text>
             <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{S.merc.ano == null ? '–' : `${nf(S.merc.ano, 0)} ${S.cfg.un}`}</Text>
-            {M.orcAno != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Orçado ({M.nome}): <Text style={{ color: c.ink, fontWeight: '600' }}>{nf(M.orcAno, 0)} {S.cfg.un}</Text></Text> : null}
-            {M.ano != null ? <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Desvio: <Text style={[{ fontWeight: '700' }, tone(M.ano)]}>{pcs(M.ano)}</Text></Text> : null}
+            {M.txtAno ? <Text style={{ fontFamily: font, fontSize: 14.5, fontWeight: '600', color: c.ink }}>{M.txtAno}</Text> : null}
           </View>
           <View style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef1f4', gap: 2 }}>
             <Text style={{ fontFamily: font, fontSize: 13, color: c.mute }}>Mercado {Y + 1}</Text>
