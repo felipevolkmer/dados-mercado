@@ -102,8 +102,8 @@ export function reportHtml(S: ReportState) {
   const prem = premissasTodas(S).filter(p => p.valor.trim()), cen = S.cenarios.map((x, i) => ({ x, i })).filter(({ x }) => x.gwh != null);
   const premM = prem.map(p => premissaMudou(S, p));
   const sec2 = `${tem && prem.length ? '<p class="leg">Premissas alteradas na semana aparecem destacadas e também na seção 1.</p>' : ''}
-${tabela([{ t: 'Premissa' }, { t: 'Valor vigente' }, { t: 'Fonte / data' }, { t: 'Alterada?' }], prem.map((p, i) => ({ mud: tem && premM[i], c: [esc(p.nome), `${esc(p.valor)}${p.vsV0 ? ` · ${esc(p.vsV0)}` : ''}`, vz(p.fonte), premM[i] ? '<b>Sim</b>' : 'Não'] })))}
-${cen.length ? `<h3>Histórico de cenários – mercado ${Y}</h3>` : ''}${tabela([{ t: 'Cenário' }, { t: 'Data-base' }, { t: `Mercado (${esc(u)})`, n: true }, { t: `Var. vs ${Y - 1}`, n: true }], cen.map(({ x: k, i }) => ({ mud: difere(S, x => x.cenarios[i]), c: [esc(k.nome), vz(k.dataBase), n0(k.gwh), k.vari == null ? '' : sg(k.vari) + nf(Math.abs(k.vari), 1) + '%'] })))}`;
+${tabela([{ t: 'Premissa' }, { t: 'Valor vigente' }, { t: 'Fonte / data' }, { t: 'Mudou na semana?' }], prem.map((p, i) => ({ mud: tem && premM[i], c: [esc(p.nome), `${esc(p.valor)}${p.vsV0 ? ` · ${esc(p.vsV0)}` : ''}`, vz(p.fonte), premM[i] ? '<b>Sim</b>' : 'Não'] })))}
+${[...new Set(cen.map(({ x }) => x.ano ?? Y))].sort().map(a => `<h3>Histórico de cenários – mercado ${a}</h3>${tabela([{ t: 'Cenário' }, { t: 'Data-base' }, { t: `Mercado (${esc(u)})`, n: true }, { t: `Var. vs ${a - 1}`, n: true }], cen.filter(({ x }) => (x.ano ?? Y) === a).map(({ x: k, i }) => ({ mud: difere(S, x => x.cenarios[i]), c: [esc(k.nome), vz(k.dataBase), n0(k.gwh), k.vari == null ? '' : sg(k.vari) + nf(Math.abs(k.vari), 1) + '%'] })))}`).join('')}`;
 
   // Realizado x projetado
   const mCarga = difere(S, x => x.carga), mFat = difere(S, x => x.fat), mRec = difere(S, x => [x.rec, x.cfg.ref]);
@@ -168,7 +168,7 @@ ${a.obs.trim() ? `<p>${br(a.obs)}</p>` : ''}`;
   const m5 = difere(S, x => [x.riscos.contr, x.riscos.limInf, x.riscos.limite]);
 
   // Parcela B
-  const sec6 = rs.pb == null ? '' : `<p>${mm(rs.pb)} ${rs.pb >= 0 ? 'acima' : 'abaixo'} do orçamento${rs.pbPeriodo ? ` (${esc(rs.pbPeriodo)})` : ''}.</p>`;
+  const sec6 = rs.pb == null ? '' : `<p>${rs.pb === 0 ? 'Igual ao' : `R$ ${nf(Math.abs(rs.pb), Number.isInteger(rs.pb) ? 0 : 1)} mi ${rs.pb > 0 ? 'acima' : 'abaixo'} do`} orçamento${rs.pbPeriodo ? ` (${esc(rs.pbPeriodo)})` : ''}.</p>`;
   const m6 = difere(S, x => [x.riscos.pb, x.riscos.pbPeriodo]);
 
   const corpo = [

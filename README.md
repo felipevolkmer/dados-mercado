@@ -39,7 +39,7 @@ Relatórios enviados não são editados por ninguém. As alterações ficam numa
 - **Prazo:** emissão (aprovação) até quinta-feira, para estar disponível na sexta de manhã. O app avisa quando o prazo é hoje ou está atrasado.
 - **Regra de ouro:** o report compara cada seção com o anterior. Só aparece o que tem dado: linha, coluna, gráfico ou seção vazios não saem e a numeração se ajusta. O que mudou fica destacado em amarelo e o que não mudou leva a marca “sem alteração”. A seção 1 (“O que mudou”) é montada sozinha com os indicadores que mudaram, e o editor escreve 2 ou 3 bullets de leitura.
 - **Focus automático:** nos reports ainda não enviados, as linhas de Economia com “Focus”, indicador (PIB, IPCA, Selic, câmbio) e ano no nome são preenchidas pela API do Banco Central (`src/lib/focus.ts`). Os números mudam toda quinta-feira às 20h; report enviado fica congelado. Sem resposta do BCB, vale o que está salvo.
-- **Estrutura:** 0. cabeçalho com mercado (comparado ao V0 do ano), receita e contratação; 1. o que mudou; 2. premissas vigentes (com “alterada?”); 3. realizado x projetado; 4. vetores do mercado (clima, economia, GD, mercado livre); 5. contratação; 6. Parcela B + perdas; 7. nota metodológica.
+- **Estrutura:** 0. cabeçalho com mercado (comparado ao V0 do ano), receita e contratação; 1. o que mudou; 2. premissas vigentes (com “mudou na semana?”); 3. realizado x projetado; 4. vetores do mercado (clima, economia, GD, mercado livre); 5. contratação; 6. Parcela B + perdas; 7. nota metodológica.
 - O modelo mensal anterior saiu do app. Os relatórios dele continuam guardados no banco, mas não aparecem mais.
 
 ### Modelos

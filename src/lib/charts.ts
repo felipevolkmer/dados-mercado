@@ -22,9 +22,10 @@ export function chRec(S: ReportState) {
   for (let i = 0; i < r; i++) vs.push(S.rec.orc[i], C.val[i]);
   const f = vs.filter((v): v is number => v != null);
   if (!f.length) return '';
-  const lo = Math.floor((Math.min(...f) * 0.96) / 50) * 50, hi = Math.ceil((Math.max(...f) * 1.02) / 50) * 50;
-  const y = (v: number) => t + ph - ((v - lo) / (hi - lo)) * ph, gw = pw / r, bw = Math.min(36, gw * 0.34);
-  let o = axisY(lo, hi, 50, y, v => 'R$ ' + nf(v / 1000, 2) + ' bi', W, l);
+  // Eixo a partir de zero: cortar a base exageraria a diferença entre as barras (o desvio tem gráfico próprio).
+  const mx = Math.max(...f, 1) * 1.05, stp = [50, 100, 200, 250, 500, 1000, 2000].find(s => mx / s <= 6) || 5000, lo = 0, hi = Math.ceil(mx / stp) * stp;
+  const y = (v: number) => t + ph - ((v - lo) / (hi - lo)) * ph, gw = pw / r, bw = Math.min(36, gw * 0.42);
+  let o = axisY(lo, hi, stp, y, v => 'R$ ' + nf(v / 1000, 2) + ' bi', W, l);
   for (let i = 0; i < r; i++) {
     const cx = l + gw * i + gw / 2;
     ([[S.rec.orc[i], '#24476b', -1], [C.val[i], '#e58a35', 0]] as [N, string, number][]).forEach(([v, c, s]) => {

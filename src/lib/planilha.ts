@@ -21,9 +21,9 @@ function abas(S: ReportState): Aba[] {
       ['Ano de referência', S.cfg.ano], ['Receita realizada até (mês 1 a 12)', S.cfg.ref], ['Unidade do mercado', S.cfg.un],
     ]),
     kv('Mercado', [
-      [`Mercado ${Y} oficial (GWh)`, S.merc.ano], [`Variação ${Y} (%)`, S.merc.anoVar], [`Mercado ${Y + 1} oficial (GWh)`, S.merc.prox], [`Variação ${Y + 1} (%)`, S.merc.proxVar], ['Cenário aprovado em', S.merc.aprovado],
+      [`Mercado ${Y} oficial (GWh)`, S.merc.ano], [`Variação ${Y} (%)`, S.merc.anoVar], [`Mercado ${Y + 1} oficial (GWh)`, S.merc.prox], [`Variação ${Y + 1} (%)`, S.merc.proxVar], ['Cenário aprovado em', S.merc.aprovado], [`Fonte do mercado ${Y + 1}`, S.merc.aprovadoProx],
     ]),
-    { nome: 'Cenários', larguras: [30, 16, 16, 14], linhas: [['Cenário', 'Data-base', 'Mercado (GWh)', `Var. vs ${Y - 1} (%)`], ...S.cenarios.map(c => [c.nome, c.dataBase, c.gwh, c.vari])] },
+    { nome: 'Cenários', larguras: [30, 16, 16, 24, 10], linhas: [['Cenário', 'Data-base', 'Mercado (GWh)', 'Var. vs ano anterior (%)', 'Ano'], ...S.cenarios.map(c => [c.nome, c.dataBase, c.gwh, c.vari, c.ano ?? Y])] },
     { nome: 'Premissas', larguras: [28, 60, 36, 12], linhas: [['Premissa', 'Valor vigente', 'Fonte / data', 'Alterada? (Sim/Não)'], ...S.premissas.map(p => [p.nome, p.valor, p.fonte, snaTxt(p.alterada)])] },
     kv('Realizado', [
       ['Carga acumulada no ano – projetada (GWh)', S.carga.proj], ['Carga acumulada no ano – realizada (GWh)', S.carga.real],
@@ -161,10 +161,10 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   const me = aba('Mercado');
   if (me) {
     const v = (i: number) => numero(me[i]?.[1] ?? null);
-    S.merc = { ano: v(1), anoVar: v(2), prox: v(3), proxVar: v(4), aprovado: texto(me[5]?.[1] ?? null) };
+    S.merc = { ano: v(1), anoVar: v(2), prox: v(3), proxVar: v(4), aprovado: texto(me[5]?.[1] ?? null), aprovadoProx: texto(me[6]?.[1] ?? null) };
   }
   const ce = tabela('Cenários', false);
-  if (ce.length) S.cenarios = ce.slice(0, 12).map(l => ({ nome: texto(l[0]), dataBase: texto(l[1] ?? null), gwh: numero(l[2] ?? null), vari: numero(l[3] ?? null) }));
+  if (ce.length) S.cenarios = ce.slice(0, 12).map(l => ({ nome: texto(l[0]), dataBase: texto(l[1] ?? null), gwh: numero(l[2] ?? null), vari: numero(l[3] ?? null), ano: ((a: N) => (a && a !== S.cfg.ano ? a : null))(numero(l[4] ?? null)) }));
   const pr = tabela('Premissas');
   if (aba('Premissas', false)) S.premissas = pr.slice(0, 30).map((l, i) => {
     const nome = texto(l[0]), padrao = PREMISSAS_PADRAO.find(([, n]) => semAcento(n) === semAcento(nome));
