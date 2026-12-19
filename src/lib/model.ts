@@ -40,7 +40,7 @@ export interface ReportState {
   /** Seção 1: leitura da semana (2 ou 3 bullets) e observações por indicador da tabela. */
   mudou: { bullets: string[]; obs: Record<string, string> };
   /** Cenário oficial de mercado (GWh) e data de aprovação. */
-  merc: { ano: N; anoVar: N; prox: N; proxVar: N; aprovado: string };
+  merc: { ano: N; anoVar: N; prox: N; proxVar: N; /** Fonte/aprovação do mercado do ano e do ano seguinte. */ aprovado: string; aprovadoProx: string };
   premissas: Premissa[];
   cenarios: CenarioHist[];
   /** Seção 3. */
@@ -86,7 +86,7 @@ export function emptyState(): ReportState {
     cfg: { titulo: 'Report Mercado – Diretoria de Regulação', tipo: 'semanal', numero: null, serieAno: ano, data: isoHoje(d), dataBase: '', ano, ref: Math.max(1, d.getMonth()), un: 'GWh' },
     semaforo: { mercado: 'ESTÁVEL', receita: 'OK', contratacao: 'OK' },
     mudou: { bullets: ['', '', ''], obs: {} },
-    merc: { ano: null, anoVar: null, prox: null, proxVar: null, aprovado: '' },
+    merc: { ano: null, anoVar: null, prox: null, proxVar: null, aprovado: '', aprovadoProx: '' },
     premissas: PREMISSAS_PADRAO.map(([id, nome]) => ({ id, nome, valor: id === 'limite' ? 'Entre 100% e 105% (Decreto 5.163/2004)' : '', fonte: '', alterada: '' })),
     cenarios: [{ nome: 'Orçamento aprovado', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão (oficial)', dataBase: '', gwh: null, vari: null }],
     carga: { proj: null, real: null },
@@ -202,7 +202,7 @@ export function premissasTodas(S: PrevSnap & { v0?: V0Snap | null }): Premissa[]
   const M = mercVsV0(S);
   const auto: Premissa[] = [
     { id: 'mercado-ano', nome: `Mercado ${Y} (oficial)`, valor: S.merc.ano == null ? '' : `${nf(S.merc.ano, 0)} ${u}`, vsV0: M.txtAno, fonte: S.merc.aprovado, alterada: '' },
-    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, vsV0: M.txtProx, fonte: S.merc.aprovado, alterada: '' },
+    { id: 'mercado-prox', nome: `Mercado ${Y + 1} (oficial)`, valor: S.merc.prox == null ? '' : `${nf(S.merc.prox, 0)} ${u}`, vsV0: M.txtProx, fonte: S.merc.aprovadoProx, alterada: '' },
     { id: 'receita', nome: `Receita tarifária ${Y}`, valor: C.totOrc ? `Orçada R$ ${nf(C.totOrc / 1000, 3)} bi; projetada R$ ${nf(C.totProj / 1000, 3)} bi` : '', fonte: `Realizado até ${MS[S.cfg.ref - 1].toLowerCase()}/${yy(Y)}`, alterada: '' },
   ];
   return [...auto, ...S.premissas];
@@ -213,7 +213,8 @@ export function premissaMudou(S: ReportState, p: Premissa): boolean {
   if (p.alterada) return p.alterada === 'sim';
   if (!S.prev) return false;
   const a = premissasTodas(cleanSnap(S.prev)).find(x => x.id === p.id);
-  return !!a && (a.valor !== p.valor || a.fonte !== p.fonte);
+  // Preencher uma fonte que estava vazia não é mudança de premissa.
+  return !!a && (a.valor !== p.valor || (!!a.fonte.trim() && a.fonte !== p.fonte));
 }
 
 /* ---------- o que mudou ---------- */
@@ -312,7 +313,7 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   if (!b.mudou.bullets.length) b.mudou.bullets = ['', '', ''];
   Object.entries(mu.obs || {}).slice(0, 80).forEach(([k, v]) => { b.mudou.obs[str(k, 120)] = str(v, 200); });
   const me = st.merc || {};
-  b.merc = { ano: num(me.ano), anoVar: num(me.anoVar), prox: num(me.prox), proxVar: num(me.proxVar), aprovado: str(me.aprovado, 200) };
+  b.merc = { ano: num(me.ano), anoVar: num(me.anoVar), prox: num(me.prox), proxVar: num(me.proxVar), aprovado: str(me.aprovado, 200), aprovadoProx: str(me.aprovadoProx, 200) };
   if (Array.isArray(st.premissas)) b.premissas = arr(st.premissas, p => ({ id: str(p.id, 60) || 'p', nome: str(p.nome, 120), valor: str(p.valor, 400), fonte: str(p.fonte, 200), alterada: sna(p.alterada) }));
   if (Array.isArray(st.cenarios)) b.cenarios = arr(st.cenarios, x => ({ nome: str(x.nome, 120), dataBase: str(x.dataBase, 40), gwh: num(x.gwh), vari: num(x.vari) }), 12);
   b.carga = { proj: num(st.carga?.proj), real: num(st.carga?.real) };

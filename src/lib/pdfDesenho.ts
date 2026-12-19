@@ -67,6 +67,8 @@ function paginar(corpo: Element, y0: number, alturaUtil: number): Trecho[] {
     const gruda = /^H[123]$/.test(e.tagName) || e.matches('.leg') && e.nextElementSibling?.matches('table') || (e.tagName === 'TR' && !!e.querySelector('th'));
     return { de: r.top - y0, ate: r.bottom - y0, gruda };
   }).filter(a => a.ate > a.de);
+  // A assinatura nunca fica sozinha na última página: acompanha o bloco anterior.
+  if (at.length > 1 && corpo.querySelector('.ass')) at[at.length - 2].gruda = true;
   const fim = corpo.getBoundingClientRect().bottom - y0, pag: Trecho[] = [];
   let ini = 0;
   while (ini < at.length) {

@@ -64,7 +64,7 @@ export function aplicarFocus(S: ReportState, linhas: LinhaFocus[], em: string, a
     const ant = valor(k.ind, k.ano, somaDias(ate, -7)), br = fmt(v.Mediana), antes = ant ? fmt(ant.Mediana) : br;
     nomes.push(e.nome);
     if (v.Data > base) base = v.Data;
-    return { ...e, br, divulgacao: fmtD(v.Data), efeito: antes === br || !ant ? '' : `Revisão para ${v.Mediana > ant.Mediana ? 'cima' : 'baixo'} (era ${antes})` };
+    return { ...e, br, divulgacao: fmtD(v.Data), efeito: antes === br || !ant ? '' : `Revisão para ${v.Mediana > ant.Mediana ? 'cima' : 'baixo'} (era ${antes} na semana anterior)` };
   });
   return nomes.length ? { ...S, eco, focus: { em, base, nomes } } : S;
 }
