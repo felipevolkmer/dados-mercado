@@ -289,7 +289,7 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
       </Card>
       <Card style={{ padding: 16, gap: 10 }}>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Demais premissas</Text>
-        <Text style={[st.muted, { fontSize: 13 }]}>“Alterada?” em automático compara com o report anterior; escolha Sim ou Não para forçar.</Text>
+        <Text style={[st.muted, { fontSize: 13 }]}>“Mudou na semana?” em automático compara com o report anterior; escolha Sim ou Não para forçar.</Text>
         {S.premissas.map((p, i) => {
           const mud = premissaMudou(S, p);
           return (
@@ -301,7 +301,7 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
               <Field box={COL} label="Valor vigente" value={p.valor} onChange={v => set(`premissas.${i}.valor`, v)} />
               <Field box={COL} label="Fonte / data" value={p.fonte} onChange={v => set(`premissas.${i}.fonte`, v)} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <Text style={st.lbl}>Alterada?</Text>
+                <Text style={st.lbl}>Mudou na semana?</Text>
                 <Opcoes value={p.alterada} options={SNA_OPC} onChange={v => set(`premissas.${i}.alterada`, v)} />
                 <Text style={[st.muted, { fontSize: 12.5 }]}>{mud ? 'Vai destacada e entra na seção 1.' : 'Sem alteração.'}</Text>
               </View>
@@ -311,13 +311,15 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
         <Btn small label="+ Premissa" onPress={() => update(d => { d.premissas.push({ id: 'p' + Date.now().toString(36), nome: '', valor: '', fonte: '', alterada: '' }); })} style={{ alignSelf: 'flex-start' }} />
       </Card>
       <Card style={{ padding: 16, gap: 8 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Histórico de cenários – mercado {Y}</Text>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Histórico de cenários</Text>
+        <Text style={[st.muted, { fontSize: 13 }]}>Cada ano sai em uma tabela separada no relatório. Var. % é sempre em relação ao ano anterior ao da linha.</Text>
         <ScrollView horizontal>
           <View>
-            <Row><Th w={210} left>Cenário</Th><Th w={130} left>Data-base</Th><Th w={110}>{S.cfg.un}</Th><Th w={100}>Var. %</Th><Th w={30}> </Th></Row>
+            <Row><Th w={210} left>Cenário</Th><Th w={150} left>Ano do mercado</Th><Th w={130} left>Data-base</Th><Th w={110}>{S.cfg.un}</Th><Th w={100}>Var. %</Th><Th w={30}> </Th></Row>
             {S.cenarios.map((cn, i) => (
               <Row key={i} on={difere(S, x => x.cenarios[i])}>
                 <TextCell w={210} value={cn.nome} onChange={v => set(`cenarios.${i}.nome`, v)} />
+                <View style={{ width: 150 }}><Opcoes value={String(cn.ano ?? Y)} options={[Y, Y + 1].map(a => ({ v: String(a), l: String(a) }))} onChange={v => set(`cenarios.${i}.ano`, Number(v) === Y ? null : Number(v))} /></View>
                 <TextCell w={130} value={cn.dataBase} placeholder="ex.: nov/2026" onChange={v => set(`cenarios.${i}.dataBase`, v)} />
                 <NumCell width={110} d={0} value={cn.gwh} label={`${cn.nome} GWh`} onChange={v => set(`cenarios.${i}.gwh`, v)} />
                 <NumCell width={100} value={cn.vari} label={`${cn.nome} variação`} onChange={v => set(`cenarios.${i}.vari`, v)} />

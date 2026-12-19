@@ -25,7 +25,7 @@ const SEMS: Sem[] = ['OK', 'ESTÁVEL', 'ATENÇÃO', 'CRÍTICO'];
 export type SNA = '' | 'sim' | 'nao';
 
 export interface Premissa { id: string; nome: string; valor: string; fonte: string; alterada: SNA; /** Só nas automáticas: comparação com o V0 (não conta como mudança). */ vsV0?: string }
-export interface CenarioHist { nome: string; dataBase: string; gwh: N; vari: N }
+export interface CenarioHist { nome: string; dataBase: string; gwh: N; vari: N; /** Ano do mercado; vazio = ano do report. */ ano?: N }
 export interface MesClima { mes: string; sensacao: string; ranking: string; efeito: string }
 export interface LinhaEco { nome: string; sc: string; br: string; divulgacao: string; efeito: string; mexe: SNA }
 export interface Alerta { texto: string; revisao: boolean }
@@ -315,7 +315,7 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   const me = st.merc || {};
   b.merc = { ano: num(me.ano), anoVar: num(me.anoVar), prox: num(me.prox), proxVar: num(me.proxVar), aprovado: str(me.aprovado, 200), aprovadoProx: str(me.aprovadoProx, 200) };
   if (Array.isArray(st.premissas)) b.premissas = arr(st.premissas, p => ({ id: str(p.id, 60) || 'p', nome: str(p.nome, 120), valor: str(p.valor, 400), fonte: str(p.fonte, 200), alterada: sna(p.alterada) }));
-  if (Array.isArray(st.cenarios)) b.cenarios = arr(st.cenarios, x => ({ nome: str(x.nome, 120), dataBase: str(x.dataBase, 40), gwh: num(x.gwh), vari: num(x.vari) }), 12);
+  if (Array.isArray(st.cenarios)) b.cenarios = arr(st.cenarios, x => ({ nome: str(x.nome, 120), dataBase: str(x.dataBase, 40), gwh: num(x.gwh), vari: num(x.vari), ano: num(x.ano) }), 12);
   b.carga = { proj: num(st.carga?.proj), real: num(st.carga?.real) };
   const f = st.fat || {};
   b.fat = { mes: str(f.mes, 40), proj: num(f.proj), real: num(f.real), diasProj: num(f.diasProj), diasReal: num(f.diasReal) };
