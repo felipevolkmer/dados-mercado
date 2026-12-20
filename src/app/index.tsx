@@ -81,9 +81,10 @@ export default function Painel() {
 }
 
 /* ---------- cartões ---------- */
-function Bloco({ titulo, dica, w, children, extra }: { titulo: string; dica?: string; w: 1 | 2 | 3; children: React.ReactNode; extra?: React.ReactNode }) {
+/** `coluna`: bloco dentro de uma coluna; a altura segue o conteúdo (a base de 300 valeria como altura e cortaria o gráfico). */
+function Bloco({ titulo, dica, w, children, extra, coluna }: { titulo: string; dica?: string; w: 1 | 2 | 3; children: React.ReactNode; extra?: React.ReactNode; coluna?: boolean }) {
   return (
-    <View style={[st.card, { padding: 16, gap: 10, flexGrow: w, flexShrink: 1, flexBasis: w === 1 ? 300 : w === 2 ? 560 : 900, minWidth: 0, maxWidth: '100%' }]}>
+    <View style={[st.card, { padding: 16, gap: 10, flexGrow: w, flexShrink: 1, flexBasis: w === 1 ? 300 : w === 2 ? 560 : 900, minWidth: 0, maxWidth: '100%' }, coluna && { flexBasis: 'auto', flexShrink: 0 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '700', color: c.ink }}>{titulo}</Text>
         {extra}
@@ -293,8 +294,8 @@ function Indicadores({ S }: { S: ReportState }) {
         </Bloco>
         {/* Contratação e Parcela B são itens diferentes: um quadro para cada, um embaixo do outro. */}
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0, maxWidth: '100%', gap: 16 }}>
-          <Bloco titulo="Contratação" w={1} dica={meta != null ? `Meta estabelecida pelo Conselho de Administração: ${nf(meta, 1)}%` : undefined}>
-            <Chart xml={chGauge(S.riscos.contr, inf, lim)} />
+          <Bloco titulo="Contratação" w={1} coluna dica={meta != null ? `Meta estabelecida pelo Conselho de Administração: ${nf(meta, 1)}%` : undefined}>
+            <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}><Chart xml={chGauge(S.riscos.contr, inf, lim)} /></View>
           </Bloco>
           {S.riscos.pb != null ? (
             <View style={[st.card, { padding: 16, gap: 6 }]}>
