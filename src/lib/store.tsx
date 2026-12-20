@@ -51,10 +51,10 @@ export interface Relatorio {
   state?: unknown; // só nos formatos antigos
 }
 /** O que a pessoa fez ao gerar a versão. */
-export type Acao = 'criacao' | 'edicao' | 'aprovacao' | 'devolucao' | 'envio' | 'restauracao';
+export type Acao = 'criacao' | 'edicao' | 'aprovacao' | 'devolucao' | 'envio' | 'restauracao' | 'reabertura';
 export const ACAO_L: Record<Acao, string> = {
   criacao: 'Criou o relatório', edicao: 'Salvou alterações', aprovacao: 'Enviou para aprovação',
-  devolucao: 'Devolveu para rascunho', envio: 'Aprovou e enviou', restauracao: 'Restaurou uma versão',
+  devolucao: 'Devolveu para rascunho', envio: 'Aprovou e enviou', restauracao: 'Restaurou uma versão', reabertura: 'Reabriu para correção',
 };
 export interface Versao { n: number; at: string; by: Autor; nota: string; acao: Acao; state: unknown }
 /** Versões gravadas antes do campo "acao": deduz pela nota padrão. */
@@ -133,6 +133,8 @@ export const cleanPerfil = (uid: string, d: any): Perfil => ({
 /** O que cada perfil pode fazer (as mesmas regras valem no servidor, em firestore.rules). */
 export interface Permissoes {
   nivel: number; criar: boolean; aprovar: boolean;
+  /** Enviado → rascunho: só o master. */
+  reabrir: (r: Relatorio | null) => boolean;
   editar: (r: Relatorio | null) => boolean; excluir: (r: Relatorio | null) => boolean;
 }
 export function permissoes(p: Perfil | null): Permissoes {
@@ -141,6 +143,7 @@ export function permissoes(p: Perfil | null): Permissoes {
   const meu = (r: Relatorio) => r.createdBy.uid === uid;
   return {
     nivel: nv, criar: nv >= 2, aprovar: nv >= 3,
+    reabrir: r => !!r && nv === 4 && r.origem === 'relatorio' && r.status === 'enviado',
     // Editor: os próprios e os reports abertos automaticamente na segunda-feira.
     editar: r => !!r && aberto(r) && (nv >= 3 || (nv === 2 && (meu(r) || r.automatico))),
     excluir: r => !!r && r.origem !== 'rascunho-antigo' && (nv === 4 || r.origem === 'relatorio' && (aberto(r) && (nv === 3 || (nv === 2 && meu(r))))),
@@ -177,6 +180,8 @@ interface Ctx {
   pedirAprovacao: (nota: string) => Promise<Resultado>;
   /** Em aprovação → rascunho (devolver para ajustes). */
   devolver: (nota: string) => Promise<Resultado>;
+  /** Enviado → rascunho, para correção (só master, com motivo). A versão enviada fica no histórico. */
+  reabrir: (motivo: string) => Promise<Resultado>;
   /** Em aprovação → enviado (só aprovador e master). */
   aprovar: (nota: string) => Promise<Resultado>;
   descartar: () => Promise<void>;
@@ -373,12 +378,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const ref = doc(db, 'relatorios', r), atual = await getDoc(ref);
     if (!atual.exists()) throw new Error('Relatório não encontrado.');
     const mt = cleanRel(r, atual.data());
-    if (mt.status === 'enviado') throw new Error('Este relatório já foi enviado.');
+    const reabrindo = mt.status === 'enviado' && extra.status === 'rascunho';
+    if (mt.status === 'enviado' && !reabrindo) throw new Error('Este relatório já foi enviado.');
     if (!forcar && mt.versaoAtual !== ctxRef.current.base && mt.updatedBy.uid !== user?.uid)
       return { ok: false, conflito: { n: mt.versaoAtual, nome: mt.updatedBy.name, em: mt.updatedAt } };
     const nv = mt.versaoAtual + 1, agora = new Date().toISOString(), eu = quem();
     const b = writeBatch(db);
-    const acao: Acao = extra.status === 'enviado' ? 'envio' : extra.status === 'aprovacao' ? 'aprovacao' : extra.status === 'rascunho' ? 'devolucao' : nota.startsWith('Restaurada a partir') ? 'restauracao' : 'edicao';
+    const acao: Acao = reabrindo ? 'reabertura' : extra.status === 'enviado' ? 'envio' : extra.status === 'aprovacao' ? 'aprovacao' : extra.status === 'rascunho' ? 'devolucao' : nota.startsWith('Restaurada a partir') ? 'restauracao' : 'edicao';
     b.set(doc(db, 'relatorios', r, 'versoes', String(nv)), { n: nv, state: st, at: agora, by: eu, nota, acao });
     b.update(ref, { versaoAtual: nv, updatedAt: agora, updatedBy: eu, kpi: kpiDe(st), dataReport: st.cfg.data, ano: st.cfg.ano, ref: st.cfg.ref, numero: st.cfg.numero, ...extra });
     await b.commit();
@@ -403,6 +409,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [gravarVersao, gravarDraft, quem]);
   const pedirAprovacao = useCallback((nota: string) => mudarStatus('aprovacao', nota, 'Enviado para aprovação'), [mudarStatus]);
   const devolver = useCallback((nota: string) => mudarStatus('rascunho', nota, 'Devolvido para ajustes'), [mudarStatus]);
+  const reabrir = useCallback((motivo: string) => mudarStatus('rascunho', motivo, motivo), [mudarStatus]);
   const aprovar = useCallback((nota: string) => mudarStatus('enviado', nota, 'Aprovado e enviado'), [mudarStatus]);
 
   /** Nos campos que os dois mudaram, fica a minha versão ou a versão salva por outra pessoa. */
@@ -501,10 +508,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     user, access, perfil, isMaster: pode.nivel === 4, pode, recheck,
     relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
     mesclada, resolverConflitos, fecharMesclada,
-    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe,
+    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe,
   }), [user, access, perfil, pode, recheck, relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
     mesclada, resolverConflitos, fecharMesclada,
-    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe]);
+    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 

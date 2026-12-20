@@ -12,7 +12,7 @@ rules_version = '2';
 //                   ("membro", do formato anterior, vale como editor)
 //   3 aprovador     edita qualquer relatório em rascunho ou em aprovação; aprova para envio;
 //                   aprova ou recusa cadastros pendentes
-//   4 master        tudo do aprovador + usuários + exclui relatórios enviados
+//   4 master        tudo do aprovador + usuários + reabre (com motivo) e exclui relatórios enviados
 //
 // users/{uid}:     { email, name, provider, createdAt, status: pendente|ativo|bloqueado, role,
 //                    aprovadoPor?, aprovadoEm?, cargo?, telefone?,
@@ -140,6 +140,16 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.titulo == resource.data.titulo
         && request.resource.data.get('automatico', false) == resource.data.get('automatico', false)
+        && request.resource.data.versaoAtual == resource.data.versaoAtual + 1
+        && existsAfter(/databases/$(database)/documents/relatorios/$(rid)/versoes/$(string(request.resource.data.versaoAtual)));
+
+      // Enviado -> rascunho (reabrir para correção): só o master, com motivo. A versão enviada
+      // continua no histórico, que ninguém altera.
+      allow update: if master()
+        && resource.data.status == 'enviado' && request.resource.data.status == 'rascunho'
+        && request.resource.data.nota is string && request.resource.data.nota.size() > 0 && request.resource.data.nota.size() <= 600
+        && autorOk(request.resource.data.updatedBy)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'nota', 'versaoAtual', 'updatedAt', 'updatedBy', 'kpi', 'dataReport', 'ano', 'ref', 'numero'])
         && request.resource.data.versaoAtual == resource.data.versaoAtual + 1
         && existsAfter(/databases/$(database)/documents/relatorios/$(rid)/versoes/$(string(request.resource.data.versaoAtual)));
 

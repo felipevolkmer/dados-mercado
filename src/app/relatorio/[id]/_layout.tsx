@@ -15,9 +15,9 @@ export default function RelatorioLayout() {
   const path = usePathname();
   const { width } = useWindowDimensions();
   const narrow = width < 760;
-  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, aprovar, descartar, saving, pode, excluir, mesclada, resolverConflitos, fecharMesclada } = useApp();
+  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, saving, pode, excluir, mesclada, resolverConflitos, fecharMesclada } = useApp();
   const versao = v ? Number(v) : null;
-  const [modal, setModal] = useState<'' | 'salvar' | 'aprovacao' | 'devolver' | 'aprovar' | 'descartar' | 'excluir'>('');
+  const [modal, setModal] = useState<'' | 'salvar' | 'aprovacao' | 'devolver' | 'reabrir' | 'aprovar' | 'descartar' | 'excluir'>('');
   const [excluindo, setExcluindo] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [msg, setMsg] = useState('');
@@ -68,6 +68,7 @@ export default function RelatorioLayout() {
               {editavel && meta.status === 'rascunho' ? <Btn label="Enviar para aprovação" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('aprovacao')} /> : null}
               {vendoVersao == null && emAprovacao && (pode.aprovar || pode.editar(meta)) ? <Btn label={pode.aprovar ? 'Devolver' : 'Voltar para rascunho'} onPress={() => setModal('devolver')} /> : null}
               {vendoVersao == null && emAprovacao && pode.aprovar ? <Btn label="Aprovar e enviar" kind="pri" onPress={() => setModal('aprovar')} /> : null}
+              {vendoVersao == null && pode.reabrir(meta) ? <Btn label="Reabrir para correção" onPress={() => setModal('reabrir')} /> : null}
               {pode.excluir(meta) ? <Btn label="Excluir" kind="danger" onPress={() => setModal('excluir')} /> : null}
             </View>
           </View>
@@ -77,7 +78,9 @@ export default function RelatorioLayout() {
               <Btn small label={`Voltar para a v${meta.versaoAtual}`} kind="pri" onPress={() => router.replace({ pathname: '/relatorio/[id]', params: { id } })} />
             </Faixa>
           ) : enviado ? (
-            <Faixa cor="verde" texto="Este relatório foi aprovado e enviado, e está travado. Para o próximo, use “Novo relatório” na página inicial." />
+            <Faixa cor="verde" texto={`Este relatório foi aprovado e enviado, e está travado.${pode.reabrir(meta) ? ' Para ajustar algo, use “Reabrir para correção”.' : ''}`} />
+          ) : meta.enviadoAt && !enviado && !mesclada ? (
+            <Faixa cor="laranja" texto={`Reaberto para correção. O envio de ${quando(meta.enviadoAt).replace(/^em /, '')} continua no histórico de versões. Depois de ajustar, envie para aprovação de novo.`} />
           ) : mesclada && !enviado ? (
             <Faixa cor="laranja" texto={!alterado
               ? `Suas alterações antigas (feitas sobre a v${mesclada.de}) já estão na v${mesclada.para}. Não há nada pendente.`
@@ -128,6 +131,11 @@ export default function RelatorioLayout() {
         placeholder="O que precisa ser ajustado? (opcional)"
         onClose={() => setModal('')}
         onConfirm={async nota => { conflito(await devolver(nota)); flash('Relatório voltou para rascunho.'); }} />
+      <NotaSheet open={modal === 'reabrir'} titulo="Reabrir para correção" botao="Reabrir" obrigatoria
+        texto={`O relatório volta para rascunho e precisa ser aprovado de novo. Até lá, os visualizadores deixam de vê-lo. A v${meta.versaoAtual}, enviada, continua no histórico de versões.`}
+        placeholder="Motivo da correção (obrigatório)"
+        onClose={() => setModal('')}
+        onConfirm={async nota => { conflito(await reabrir(nota)); await abrir(id, null); flash('Relatório reaberto para correção.'); }} />
       <NotaSheet open={modal === 'aprovar'} titulo="Aprovar e enviar" botao="Aprovar e enviar"
         texto={`O relatório fica disponível para todos, inclusive visualizadores, e é travado${alterado ? '. Suas alterações são salvas antes, como nova versão' : ''}.`}
         placeholder="Observação (opcional) Ex.: enviado à Diretoria após a reunião semanal"
@@ -177,8 +185,8 @@ function Faixa({ cor, texto, children }: { cor: keyof typeof CORES; texto: strin
   );
 }
 
-function NotaSheet({ open, titulo, texto, botao, placeholder, resumo, onClose, onConfirm }: {
-  open: boolean; titulo: string; texto: string; botao: string; placeholder: string; resumo?: React.ReactNode;
+function NotaSheet({ open, titulo, texto, botao, placeholder, resumo, obrigatoria, onClose, onConfirm }: {
+  open: boolean; titulo: string; texto: string; botao: string; placeholder: string; resumo?: React.ReactNode; obrigatoria?: boolean;
   onClose: () => void; onConfirm: (nota: string) => Promise<void>;
 }) {
   const [nota, setNota] = useState('');
@@ -192,7 +200,7 @@ function NotaSheet({ open, titulo, texto, botao, placeholder, resumo, onClose, o
       {err ? <Text style={{ color: c.neg, fontFamily: font, fontSize: 13 }}>{err}</Text> : null}
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
         <Btn label="Cancelar" onPress={onClose} />
-        <Btn label={busy ? 'Salvando…' : botao} kind="pri" disabled={busy} onPress={async () => {
+        <Btn label={busy ? 'Salvando…' : botao} kind="pri" disabled={busy || (!!obrigatoria && !nota.trim())} onPress={async () => {
           setBusy(true); setErr('');
           try { await onConfirm(nota.trim()); setNota(''); onClose(); }
           catch (e: any) { setErr(e?.code === 'permission-denied' ? 'Sem permissão para esta ação.' : e?.message || 'Não foi possível salvar. Tente de novo.'); }
