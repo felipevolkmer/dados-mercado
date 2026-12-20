@@ -59,10 +59,19 @@ async function montar(html: string, ttf: Uint8Array[]) {
 }
 
 interface Trecho { de: number; ate: number }
-/** Onde cortar as páginas: nunca no meio de uma linha de tabela, gráfico ou caixa, nem logo depois de um título. */
+/**
+ * Onde cortar as páginas: nunca no meio de uma tabela, gráfico ou caixa, nem logo depois de um título. Tabela partida
+ * fica desalinhada no modo de leitura dos celulares; só a que não cabe em uma página inteira é cortada, entre linhas.
+ */
 function paginar(corpo: Element, y0: number, alturaUtil: number): Trecho[] {
-  const ATOMO = 'h1,h2,h3,p,li,figure,table.t tr,.sem,.box,.ass';
-  const at = [...corpo.querySelectorAll(ATOMO)].filter(e => !e.parentElement!.closest('figure,.sem,.box,.ass,li')).map(e => {
+  const ATOMO = 'h1,h2,h3,p,li,figure,table.t,table.t tr,.sem,.box,.ass';
+  // Folga de 80 px para o título da seção, que acompanha a tabela.
+  const inteira = (t: Element) => t.getBoundingClientRect().height <= alturaUtil - 80;
+  const at = [...corpo.querySelectorAll(ATOMO)].filter(e => {
+    if (e.parentElement!.closest('figure,.sem,.box,.ass,li')) return false;
+    if (e.tagName === 'TABLE') return inteira(e);
+    return e.tagName !== 'TR' || !inteira(e.closest('table')!);
+  }).map(e => {
     const r = e.getBoundingClientRect();
     const gruda = /^H[123]$/.test(e.tagName) || e.matches('.leg') && e.nextElementSibling?.matches('table') || (e.tagName === 'TR' && !!e.querySelector('th'));
     return { de: r.top - y0, ate: r.bottom - y0, gruda };
