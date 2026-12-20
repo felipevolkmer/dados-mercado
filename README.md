@@ -27,9 +27,9 @@ Feito em **React Native com Expo** (roda na web, Android e iOS), com **Firebase*
 | **Visualizador** | Ver e baixar os relatórios enviados. |
 | **Editor** | O anterior + criar relatórios e editar os próprios e os abertos automaticamente (report da semana), em rascunho ou em aprovação; excluir os próprios. |
 | **Aprovador** | O anterior + editar relatórios de outros em rascunho ou em aprovação e aprovar para envio. |
-| **Master** | O anterior + gerenciar usuários e excluir relatórios já enviados. |
+| **Master** | O anterior + gerenciar usuários e reabrir para correção ou excluir relatórios já enviados. |
 
-Relatórios enviados não são editados por ninguém. As alterações ficam numa área de trabalho pessoal (salva sozinha) até a pessoa clicar em **Salvar versão**; se outra pessoa salvou uma versão nesse meio-tempo, o app avisa e a nova versão entra depois da dela. As mesmas regras valem no servidor (`firestore.rules`). Contas do formato anterior com perfil `membro` valem como editor; relatórios com status `elaboracao` valem como rascunho.
+Relatórios enviados ficam travados. Só o master pode **Reabrir para correção**, com motivo: o relatório volta para rascunho, precisa ser aprovado de novo e a versão enviada continua no histórico. As alterações ficam numa área de trabalho pessoal (salva sozinha) até a pessoa clicar em **Salvar versão**; se outra pessoa salvou uma versão nesse meio-tempo, o app avisa e a nova versão entra depois da dela. As mesmas regras valem no servidor (`firestore.rules`). Contas do formato anterior com perfil `membro` valem como editor; relatórios com status `elaboracao` valem como rascunho.
 
 ### Report Mercado semanal
 
