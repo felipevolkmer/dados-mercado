@@ -64,7 +64,8 @@ export function aplicarFocus(S: ReportState, linhas: LinhaFocus[], em: string, a
     const ant = valor(k.ind, k.ano, somaDias(ate, -7)), br = fmt(v.Mediana), antes = ant ? fmt(ant.Mediana) : br;
     nomes.push(e.nome);
     if (v.Data > base) base = v.Data;
-    return { ...e, br, divulgacao: fmtD(v.Data), efeito: antes === br || !ant ? '' : `Revisão para ${v.Mediana > ant.Mediana ? 'cima' : 'baixo'} (era ${antes} na semana anterior)` };
+    // Pesquisa de sexta; o boletim é publicado na segunda seguinte.
+    return { ...e, br, divulgacao: fmtD(somaDias(v.Data, 3)), efeito: antes === br || !ant ? '' : `Revisão para ${v.Mediana > ant.Mediana ? 'cima' : 'baixo'} (era ${antes} na semana anterior)` };
   });
   return nomes.length ? { ...S, eco, focus: { em, base, nomes } } : S;
 }
@@ -76,4 +77,4 @@ export async function comFocus(S: ReportState): Promise<ReportState> {
   try { return aplicarFocus(S, await buscar(ate), em, ate); } catch { return S; }
 }
 
-export const textoFocus = (S: ReportState) => (S.focus ? `Focus (BCB) atualizado em ${fmtD(S.focus.em)}, com a pesquisa de ${fmtD(S.focus.base)}.` : '');
+export const textoFocus = (S: ReportState) => (S.focus ? `Focus (BCB): boletim de ${fmtD(somaDias(S.focus.base, 3))}, com a pesquisa de ${fmtD(S.focus.base)}.` : '');

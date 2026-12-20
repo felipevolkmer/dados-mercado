@@ -175,7 +175,7 @@ ${a.obs.trim() ? `<p>${br(a.obs)}</p>` : ''}`;
     secao('O que mudou nesta semana', sec1 + sec1b + sec1c),
     secao('Premissas vigentes', sec2, premM.some(Boolean) || difere(S, x => x.cenarios)),
     secao('Realizado x projetado', sec3, m3),
-    secao('Vetores do mercado', ([['Clima', sec41, m41], ['Economia', sec42, m42], ['Geração distribuída', sec43, m43], ['Migração para o mercado livre', sec44, m44]] as const)
+    secao('Vetores do mercado', ([['Clima', sec41, m41], ['Economia', sec42, m42], [`Geração distribuída – ${MS[r - 1].toLowerCase()}/${yy(Y)}`, sec43, m43], [`Migração para o mercado livre – ${MS[r - 1].toLowerCase()}/${yy(Y)}`, sec44, m44]] as const)
       .filter(x => x[1].trim()).map(([t, corpoSub, m], i) => `<h3>${nSec + 1}.${i + 1} ${t}${okTag(m)}</h3>${corpoSub}`).join('\n')),
     secao('Contratação', sec5, m5),
     secao('Parcela B + perdas', sec6, m6),
