@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario, sugestoesMudou,
+  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario, sugestoesMudou, proximoMes,
   faixaContr,
 } from '@/lib/model';
 import { textoFocus } from '@/lib/focus';
@@ -477,7 +477,14 @@ function Clima({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }
         </ScrollView>
       </Card>
       <Card style={{ padding: 16, gap: 12 }}>
-        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Mapas de anomalia (opcional)</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Mapas de anomalia (opcional)</Text>
+          <Btn small label="Avançar um mês →" onPress={() => {
+            const im = S.clima.imgs, ult = im[im.length - 1]?.l || '';
+            set('clima.imgs', [...im.slice(1), { l: proximoMes(ult), src: '' }]);
+          }} />
+        </View>
+        <Text style={[st.muted, { fontSize: 13 }]}>“Avançar um mês” tira o primeiro mapa, puxa os outros para a esquerda e abre o próximo mês para enviar.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           {S.clima.imgs.map((im, k) => (
             <View key={k} style={{ flexBasis: 180, flexGrow: 1, borderWidth: 1, borderStyle: 'dashed', borderColor: c.line, borderRadius: 10, padding: 10, gap: 8 }}>

@@ -263,6 +263,19 @@ export function mudancas(S: ReportState): Mudanca[] {
   });
 }
 
+/** Legenda do mês seguinte, no mesmo formato: "Fevereiro/2027" → "Março/2027"; "Fev/27" → "Mar/27". */
+export function proximoMes(l: string): string {
+  const m = /^\s*([A-Za-zÀ-ú]{3,})[\s/.-]*(\d{2}|\d{4})?\s*$/.exec(l);
+  if (!m) return '';
+  const i = MF.findIndex(x => x.slice(0, 3) === m[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').slice(0, 3));
+  if (i < 0) return '';
+  const j = (i + 1) % 12, longo = m[1].length > 3;
+  const nome = longo ? MF[j][0].toUpperCase() + MF[j].slice(1) : MS[j];
+  if (!m[2]) return nome;
+  const ano = Number(m[2]) + (i === 11 ? 1 : 0);
+  return `${nome}/${m[2].length === 2 ? String(ano % 100).padStart(2, '0') : ano}`;
+}
+
 /** Esboço do "O que mudou": uma frase por indicador alterado, inclusive os preenchidos à mão.
  *  É só sugestão; nada entra no relatório sem alguém levar a frase para um bullet. */
 export function sugestoesMudou(S: ReportState): string[] {
