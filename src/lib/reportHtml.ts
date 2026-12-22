@@ -59,7 +59,7 @@ figure h4{margin:0 0 2px;font-size:12.5px;color:#17324d}
 .lg{font-size:11px;margin:2px 0 4px}.lg span{margin-right:12px}.lg i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
 .lg i.dash{height:0;border-top:2px dashed #999;width:16px;vertical-align:3px}
 svg{width:100%;height:auto;display:block}
-.maps{display:flex;gap:8px}.maps div{flex:1;text-align:center;font-size:11px;font-weight:700}.maps img{width:100%;border:1px solid #ddd;margin-top:3px}
+.maps{display:flex;gap:8px}.maps div{flex:1;text-align:center;font-size:11px;font-weight:700}.maps img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#fff;border:1px solid #ddd;margin-top:3px}
 .box{border:1px solid #e1e6eb;border-radius:8px;padding:8px 10px;margin:6px 0 10px}
 .box.mud{background:#fff6e0;border-color:#f3d08a}
 .alerta{color:#b3261e;font-weight:700}
