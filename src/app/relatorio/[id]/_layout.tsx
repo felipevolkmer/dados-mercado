@@ -5,6 +5,7 @@ import { Slot, router, useLocalSearchParams, usePathname } from 'expo-router';
 import { STATUS_REL, nomeRel, useApp } from '@/lib/store';
 import { MF, fmtD, quintaDe } from '@/lib/model';
 import { exportPdf } from '@/lib/pdf';
+import { atualizarFontes } from '@/lib/fontes';
 import { Btn, Center, Sheet, Spinner, c, font, st } from '@/components/ui';
 import { Tag, quando } from '@/components/Meta';
 
@@ -15,11 +16,12 @@ export default function RelatorioLayout() {
   const path = usePathname();
   const { width } = useWindowDimensions();
   const narrow = width < 760;
-  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, saving, pode, excluir, mesclada, resolverConflitos, fecharMesclada } = useApp();
+  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, saving, pode, excluir, mesclada, resolverConflitos, fecharMesclada, replace } = useApp();
   const versao = v ? Number(v) : null;
   const [modal, setModal] = useState<'' | 'salvar' | 'aprovacao' | 'devolver' | 'reabrir' | 'aprovar' | 'descartar' | 'excluir'>('');
   const [excluindo, setExcluindo] = useState(false);
   const [gerando, setGerando] = useState(false);
+  const [buscando, setBuscando] = useState(false);
   const [msg, setMsg] = useState('');
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500); };
 
@@ -64,6 +66,11 @@ export default function RelatorioLayout() {
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: '100%' }}>
               <Btn label={gerando ? 'Gerando PDF…' : 'Baixar PDF'} disabled={gerando} onPress={() => { setGerando(true); exportPdf(S).catch(e => flash(e?.message || 'Não foi possível gerar o PDF.')).finally(() => setGerando(false)); }} />
+              {editavel && meta.status !== 'enviado' ? <Btn label={buscando ? 'Atualizando…' : 'Atualizar fontes'} disabled={buscando} onPress={async () => {
+                setBuscando(true);
+                try { const r = await atualizarFontes(S); if (JSON.stringify(r.S) !== JSON.stringify(S)) replace(r.S); flash(r.msg); }
+                finally { setBuscando(false); }
+              }} /> : null}
               {editavel ? <Btn label="Salvar versão" kind={alterado ? 'pri' : 'sec'} disabled={!alterado} onPress={() => setModal('salvar')} /> : null}
               {editavel && meta.status === 'rascunho' ? <Btn label="Enviar para aprovação" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('aprovacao')} /> : null}
               {vendoVersao == null && emAprovacao && (pode.aprovar || pode.editar(meta)) ? <Btn label={pode.aprovar ? 'Devolver' : 'Voltar para rascunho'} onPress={() => setModal('devolver')} /> : null}
