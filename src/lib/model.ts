@@ -263,6 +263,21 @@ export function mudancas(S: ReportState): Mudanca[] {
   });
 }
 
+/** Esboço do "O que mudou": uma frase por indicador alterado, inclusive os preenchidos à mão.
+ *  É só sugestão; nada entra no relatório sem alguém levar a frase para um bullet. */
+export function sugestoesMudou(S: ReportState): string[] {
+  if (!S.prev) return [];
+  const l = mudancas(S);
+  if (!l.length) return [`Sem alteração nos indicadores desde o report de ${fmtD(S.prev.cfg.data)}.`];
+  return l.map(m => {
+    const nome = m.nome.replace(/^Premissa: /, '');
+    if (m.antes === 'Não incluído') return `${nome}: ${m.agora} (novo).`;
+    if (m.id.startsWith('premissa-') || m.id === 'clima-prev') return `${nome} atualizada: ${m.agora}.`;
+    const v = ['Alterado', 'Novo dado'].includes(m.variacao) ? '' : ` (${m.variacao})`;
+    return `${nome}: de ${m.antes} para ${m.agora}${v}.`;
+  });
+}
+
 /** Var. % de um cenário: ano do report contra o realizado do ano anterior; ano seguinte contra o mercado oficial do ano.
  *  Sem a base, usa o valor digitado (reports antigos). */
 export function varCenario(S: PrevSnap, k: CenarioHist): N {
