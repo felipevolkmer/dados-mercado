@@ -1,6 +1,6 @@
 // Documento HTML do Report Mercado semanal. É o mesmo na tela (aba Relatório) e no PDF.
 // Regra de ouro: só aparece o que tem dado. Linha, coluna, gráfico ou seção vazios não saem, e a numeração se ajusta.
-// O que mudou desde o report anterior fica destacado; o que não mudou leva a marca "sem alteração".
+// O que mudou desde o report anterior aparece só na seção 1; o resto do documento não leva destaque nem marca.
 import {
   ReportState, MS, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, cabecalhoTxt, sg, yy, varCenario, N,
   faixaContr,
@@ -20,7 +20,7 @@ const dev = (v: number | null) => (v == null ? '' : `<span class="${v > 0 ? 'pos
 type Linha = { mud?: boolean; c: string[] };
 const tabela = (cols: { t: string; n?: boolean }[], linhas: Linha[]) => {
   const ok = cols.map((_, i) => linhas.some(l => l.c[i]));
-  return !linhas.length ? '' : `<table class="t"><tr>${cols.map((k, i) => (ok[i] ? `<th${k.n ? ' style="text-align:right"' : ''}>${k.t}</th>` : '')).join('')}</tr>${linhas.map(l => `<tr${l.mud ? ' class="mud"' : ''}>${l.c.map((x, i) => (ok[i] ? `<td${cols[i].n ? ' class="n"' : ''}>${x}</td>` : '')).join('')}</tr>`).join('')}</table>`;
+  return !linhas.length ? '' : `<table class="t"><tr>${cols.map((k, i) => (ok[i] ? `<th${k.n ? ' style="text-align:right"' : ''}>${k.t}</th>` : '')).join('')}</tr>${linhas.map(l => `<tr>${l.c.map((x, i) => (ok[i] ? `<td${cols[i].n ? ' class="n"' : ''}>${x}</td>` : '')).join('')}</tr>`).join('')}</table>`;
 };
 
 const CSS = `
@@ -74,8 +74,8 @@ table.pg{width:100%;border-collapse:collapse}table.pg>thead>tr>td,table.pg>tbody
 
 export function reportHtml(S: ReportState) {
   const C = calc(S), Y = S.cfg.ano, r = S.cfg.ref, u = S.cfg.un, tem = !!S.prev, st = cabecalhoTxt(S);
-  const mudouTag = (m: boolean) => (!tem ? '' : m ? '<span class="tag m">alterado</span>' : '<span class="tag s">sem alteração</span>');
-  const okTag = (m: boolean) => (tem && !m ? '<span class="sec-ok">· sem alteração</span>' : '');
+  const mudouTag = (_m: boolean) => '';
+  const okTag = (_m: boolean) => '';
   /** Seção numerada: sem conteúdo não sai, e as seguintes sobem de número. `m` = mudou (undefined = sem a marca). */
   let nSec = 0;
   const secao = (t: string, corpo: string, m?: boolean) => (corpo.trim() ? `<h2>${++nSec}. ${t}${m === undefined ? '' : okTag(m)}</h2>${corpo}\n` : '');
@@ -101,8 +101,7 @@ export function reportHtml(S: ReportState) {
   // Premissas
   const prem = premissasTodas(S).filter(p => p.valor.trim()), cen = S.cenarios.map((x, i) => ({ x, i })).filter(({ x }) => x.gwh != null);
   const premM = prem.map(p => premissaMudou(S, p));
-  const sec2 = `${tem && prem.length ? '<p class="leg">Premissas alteradas na semana aparecem destacadas e também na seção 1.</p>' : ''}
-${tabela([{ t: 'Premissa' }, { t: 'Valor vigente' }, { t: 'Fonte / data' }, { t: 'Mudou na semana?' }], prem.map((p, i) => ({ mud: tem && premM[i], c: [esc(p.nome), `${esc(p.valor)}${p.vsV0 ? ` · ${esc(p.vsV0)}` : ''}`, vz(p.fonte), premM[i] ? '<b>Sim</b>' : 'Não'] })))}
+  const sec2 = `${tabela([{ t: 'Premissa' }, { t: 'Valor vigente' }, { t: 'Fonte / data' }, { t: 'Mudou na semana?' }], prem.map((p, i) => ({ mud: tem && premM[i], c: [esc(p.nome), `${esc(p.valor)}${p.vsV0 ? ` · ${esc(p.vsV0)}` : ''}`, vz(p.fonte), premM[i] ? '<b>Sim</b>' : 'Não'] })))}
 ${[...new Set(cen.map(({ x }) => x.ano ?? Y))].sort().map(a => `<h3>Histórico de cenários – mercado ${a}</h3>${tabela([{ t: 'Cenário' }, { t: 'Data-base' }, { t: `Mercado (${esc(u)})`, n: true }, { t: `Var. vs ${a - 1}`, n: true }], cen.filter(({ x }) => (x.ano ?? Y) === a).map(({ x: k, i }) => ({ mud: difere(S, x => x.cenarios[i]), c: [esc(k.nome), vz(k.dataBase), n0(k.gwh), ((v: N) => (v == null ? '' : sg(v) + nf(Math.abs(v), 1) + '%'))(varCenario(S, k))] })))}`).join('')}`;
 
   // Realizado x projetado
@@ -128,7 +127,7 @@ ${S.rec.obs.trim() ? `<p>${br(S.rec.obs)}</p>` : ''}`;
   const temHist = cl.hist.some(v => v != null), temAtu = cl.atu.some(v => v != null);
   const sec41 = `${tabela([{ t: 'Mês' }, { t: 'Sensação térmica vs média' }, { t: `Ranking (${cl.n} anos)` }, { t: 'Efeito no mercado' }], cl.meses.map((m, i) => ({ m, i })).filter(({ m }) => (m.sensacao + m.ranking + m.efeito).trim()).map(({ m, i }) => ({ mud: difere(S, x => x.clima.meses[i]), c: [esc(m.mes), vz(m.sensacao), vz(m.ranking), vz(m.efeito)] })))}
 ${temAtu ? `<figure><h4>Sensação térmica média – Santa Catarina</h4><div class="lg">${temHist ? '<span><i class="dash"></i>Média histórica</span>' : ''}<span><i style="background:#e02424"></i>${Y}</span></div>${chClima(S)}${cl.atuR.some(v => v != null) ? `<p class="cap">Ranking: posição de cada mês entre os ${cl.n} anos do histórico (${cl.ini}–${Y}), da maior para a menor sensação térmica.</p>` : ''}</figure>` : ''}
-${cl.prevTexto || cl.prevPeriodo ? `<div class="box${tem && mPrev ? ' mud' : ''}"><b>Previsão ${esc(cl.prevFonte || '')}${cl.prevPeriodo ? ` – ${esc(cl.prevPeriodo)}` : ''}:</b> ${br(cl.prevTexto)}${cl.prevEfeito != null ? ` <b>Efeito estimado: ${sg(cl.prevEfeito)}${nf(Math.abs(cl.prevEfeito), 0)} GWh.</b>` : ''} ${mudouTag(mPrev)}</div>` : ''}
+${cl.prevTexto || cl.prevPeriodo ? `<div class="box"><b>Previsão ${esc(cl.prevFonte || '')}${cl.prevPeriodo ? ` – ${esc(cl.prevPeriodo)}` : ''}:</b> ${br(cl.prevTexto)}${cl.prevEfeito != null ? ` <b>Efeito estimado: ${sg(cl.prevEfeito)}${nf(Math.abs(cl.prevEfeito), 0)} GWh.</b>` : ''} ${mudouTag(mPrev)}</div>` : ''}
 ${imgs.length ? `<figure><div class="maps">${imgs.map(i => `<div>${esc(i.l)}<img src="${i.src}"></div>`).join('')}</div></figure>` : ''}`;
   const m41 = difere(S, x => [x.clima.meses, x.clima.atu, x.clima.atuR, x.clima.hist]) || mPrev;
 
@@ -146,7 +145,7 @@ ${imgs.length ? `<figure><div class="maps">${imgs.map(i => `<div>${esc(i.l)}<img
     ...(C.efeitoPot != null ? [{ mud: difere(S, x => [x.gd.saldo, x.merc.ano]), c: ['Efeito potencial sobre o mercado anual', pcs(C.efeitoPot, 2), `Quanto o mercado ${Y} (${n0(S.merc.ano, 0, u)}) diminuiria se todos os créditos fossem consumidos`] }] : []),
   ];
   const sec43 = `${tabela([{ t: 'Indicador' }, { t: 'Valor', n: true }, { t: 'Variação / observação' }], linhasGd)}
-${g.reg.trim() ? `<div class="box${tem && mGd(x => x.reg) ? ' mud' : ''}"><b>Regulatório:</b> ${br(g.reg)} ${mudouTag(mGd(x => x.reg))}</div>` : ''}`;
+${g.reg.trim() ? `<div class="box"><b>Regulatório:</b> ${br(g.reg)} ${mudouTag(mGd(x => x.reg))}</div>` : ''}`;
   const m43 = difere(S, x => x.gd);
 
   // ACL
