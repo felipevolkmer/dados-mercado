@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy,
+  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario,
   faixaContr,
 } from '@/lib/model';
 import { textoFocus } from '@/lib/focus';
@@ -312,7 +312,8 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
       </Card>
       <Card style={{ padding: 16, gap: 8 }}>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Histórico de cenários</Text>
-        <Text style={[st.muted, { fontSize: 13 }]}>Cada ano sai em uma tabela separada no relatório. Var. % é sempre em relação ao ano anterior ao da linha.</Text>
+        <Text style={[st.muted, { fontSize: 13 }]}>Cada ano sai em uma tabela separada no relatório. A Var. % é calculada: {Y} contra o realizado de {Y - 1}; {Y + 1} contra o mercado oficial de {Y}{S.merc.ano == null ? ' (preencha em Mercado)' : ''}.</Text>
+        <NumField label={`Mercado realizado ${Y - 1} (${S.cfg.un})`} value={S.merc.anoAnt ?? null} d={0} onChange={v => set('merc.anoAnt', v)} />
         <ScrollView horizontal>
           <View>
             <Row><Th w={210} left>Cenário</Th><Th w={150} left>Ano do mercado</Th><Th w={130} left>Data-base</Th><Th w={110}>{S.cfg.un}</Th><Th w={100}>Var. %</Th><Th w={30}> </Th></Row>
@@ -322,7 +323,7 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
                 <View style={{ width: 150 }}><Opcoes value={String(cn.ano ?? Y)} options={[Y, Y + 1].map(a => ({ v: String(a), l: String(a) }))} onChange={v => set(`cenarios.${i}.ano`, Number(v) === Y ? null : Number(v))} /></View>
                 <TextCell w={130} value={cn.dataBase} placeholder="ex.: nov/2026" onChange={v => set(`cenarios.${i}.dataBase`, v)} />
                 <NumCell width={110} d={0} value={cn.gwh} label={`${cn.nome} GWh`} onChange={v => set(`cenarios.${i}.gwh`, v)} />
-                <NumCell width={100} value={cn.vari} label={`${cn.nome} variação`} onChange={v => set(`cenarios.${i}.vari`, v)} />
+                <NumCell width={100} disabled value={varCenario(S, cn)} label={`${cn.nome} variação`} onChange={() => {}} />
                 <Remover onPress={() => update(d => { d.cenarios.splice(i, 1); })} />
               </Row>
             ))}

@@ -2,7 +2,7 @@
 // (já preenchido com os dados de um report) e lê os dados preenchidos.
 // Um .xlsx é um zip de arquivos XML; aqui só usamos o necessário (texto e número).
 import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
-import { MS, N, PREMISSAS_PADRAO, ReportState, SNA, emptyState, parseNum } from './model';
+import { MS, N, PREMISSAS_PADRAO, ReportState, SNA, emptyState, parseNum, varCenario } from './model';
 
 type Cel = string | number | null;
 type Aba = { nome: string; linhas: Cel[][]; larguras: number[] };
@@ -23,7 +23,7 @@ function abas(S: ReportState): Aba[] {
     kv('Mercado', [
       [`Mercado ${Y} oficial (GWh)`, S.merc.ano], [`Variação ${Y} (%)`, S.merc.anoVar], [`Mercado ${Y + 1} oficial (GWh)`, S.merc.prox], [`Variação ${Y + 1} (%)`, S.merc.proxVar], ['Cenário aprovado em', S.merc.aprovado], [`Fonte do mercado ${Y + 1}`, S.merc.aprovadoProx],
     ]),
-    { nome: 'Cenários', larguras: [30, 16, 16, 24, 10], linhas: [['Cenário', 'Data-base', 'Mercado (GWh)', 'Var. vs ano anterior (%)', 'Ano'], ...S.cenarios.map(c => [c.nome, c.dataBase, c.gwh, c.vari, c.ano ?? Y])] },
+    { nome: 'Cenários', larguras: [30, 16, 16, 24, 10], linhas: [['Cenário', 'Data-base', 'Mercado (GWh)', 'Var. vs ano anterior (%)', 'Ano'], ...S.cenarios.map(c => [c.nome, c.dataBase, c.gwh, varCenario(S, c), c.ano ?? Y])] },
     { nome: 'Premissas', larguras: [28, 60, 36, 12], linhas: [['Premissa', 'Valor vigente', 'Fonte / data', 'Alterada? (Sim/Não)'], ...S.premissas.map(p => [p.nome, p.valor, p.fonte, snaTxt(p.alterada)])] },
     kv('Realizado', [
       ['Carga acumulada no ano – projetada (GWh)', S.carga.proj], ['Carga acumulada no ano – realizada (GWh)', S.carga.real],

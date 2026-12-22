@@ -2,7 +2,7 @@
 // Regra de ouro: só aparece o que tem dado. Linha, coluna, gráfico ou seção vazios não saem, e a numeração se ajusta.
 // O que mudou desde o report anterior fica destacado; o que não mudou leva a marca "sem alteração".
 import {
-  ReportState, MS, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, cabecalhoTxt, sg, yy,
+  ReportState, MS, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, cabecalhoTxt, sg, yy, varCenario, N,
   faixaContr,
 } from './model';
 import { chRec, chDev, chClima } from './charts';
@@ -103,7 +103,7 @@ export function reportHtml(S: ReportState) {
   const premM = prem.map(p => premissaMudou(S, p));
   const sec2 = `${tem && prem.length ? '<p class="leg">Premissas alteradas na semana aparecem destacadas e também na seção 1.</p>' : ''}
 ${tabela([{ t: 'Premissa' }, { t: 'Valor vigente' }, { t: 'Fonte / data' }, { t: 'Mudou na semana?' }], prem.map((p, i) => ({ mud: tem && premM[i], c: [esc(p.nome), `${esc(p.valor)}${p.vsV0 ? ` · ${esc(p.vsV0)}` : ''}`, vz(p.fonte), premM[i] ? '<b>Sim</b>' : 'Não'] })))}
-${[...new Set(cen.map(({ x }) => x.ano ?? Y))].sort().map(a => `<h3>Histórico de cenários – mercado ${a}</h3>${tabela([{ t: 'Cenário' }, { t: 'Data-base' }, { t: `Mercado (${esc(u)})`, n: true }, { t: `Var. vs ${a - 1}`, n: true }], cen.filter(({ x }) => (x.ano ?? Y) === a).map(({ x: k, i }) => ({ mud: difere(S, x => x.cenarios[i]), c: [esc(k.nome), vz(k.dataBase), n0(k.gwh), k.vari == null ? '' : sg(k.vari) + nf(Math.abs(k.vari), 1) + '%'] })))}`).join('')}`;
+${[...new Set(cen.map(({ x }) => x.ano ?? Y))].sort().map(a => `<h3>Histórico de cenários – mercado ${a}</h3>${tabela([{ t: 'Cenário' }, { t: 'Data-base' }, { t: `Mercado (${esc(u)})`, n: true }, { t: `Var. vs ${a - 1}`, n: true }], cen.filter(({ x }) => (x.ano ?? Y) === a).map(({ x: k, i }) => ({ mud: difere(S, x => x.cenarios[i]), c: [esc(k.nome), vz(k.dataBase), n0(k.gwh), ((v: N) => (v == null ? '' : sg(v) + nf(Math.abs(v), 1) + '%'))(varCenario(S, k))] })))}`).join('')}`;
 
   // Realizado x projetado
   const mCarga = difere(S, x => x.carga), mFat = difere(S, x => x.fat), mRec = difere(S, x => [x.rec, x.cfg.ref]);
