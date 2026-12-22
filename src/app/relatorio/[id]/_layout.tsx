@@ -16,7 +16,7 @@ export default function RelatorioLayout() {
   const path = usePathname();
   const { width } = useWindowDimensions();
   const narrow = width < 760;
-  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, saving, pode, excluir, mesclada, resolverConflitos, fecharMesclada, replace } = useApp();
+  const { abrir, rid, meta, ready, alterado, base, vendoVersao, somenteLeitura, S, user, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, saving, pode, excluir, mesclada, resolverConflitos, fecharMesclada, replace, resumoAlteracoes } = useApp();
   const versao = v ? Number(v) : null;
   const [modal, setModal] = useState<'' | 'salvar' | 'aprovacao' | 'devolver' | 'reabrir' | 'aprovar' | 'descartar' | 'excluir'>('');
   const [excluindo, setExcluindo] = useState(false);
@@ -71,7 +71,7 @@ export default function RelatorioLayout() {
                 try { const r = await atualizarFontes(S); if (JSON.stringify(r.S) !== JSON.stringify(S)) replace(r.S); flash(r.msg); }
                 finally { setBuscando(false); }
               }} /> : null}
-              {editavel ? <Btn label="Salvar versão" kind={alterado ? 'pri' : 'sec'} disabled={!alterado} onPress={() => setModal('salvar')} /> : null}
+              {editavel && alterado ? <Btn label="Salvar versão" kind="pri" onPress={() => setModal('salvar')} /> : null}
               {editavel && meta.status === 'rascunho' ? <Btn label="Enviar para aprovação" kind={alterado ? 'sec' : 'pri'} onPress={() => setModal('aprovacao')} /> : null}
               {vendoVersao == null && emAprovacao && (pode.aprovar || pode.editar(meta)) ? <Btn label={pode.aprovar ? 'Devolver' : 'Voltar para rascunho'} onPress={() => setModal('devolver')} /> : null}
               {vendoVersao == null && emAprovacao && pode.aprovar ? <Btn label="Aprovar e enviar" kind="pri" onPress={() => setModal('aprovar')} /> : null}
@@ -123,9 +123,9 @@ export default function RelatorioLayout() {
       </View>
       <View style={{ flex: 1 }}><Slot /></View>
 
-      <NotaSheet open={modal === 'salvar'} titulo="Salvar versão" botao={`Salvar v${meta.versaoAtual + 1}`}
+      <NotaSheet key={modal === 'salvar' ? 'salvar-aberto' : 'salvar'} open={modal === 'salvar'} titulo="Salvar versão" botao={`Salvar v${meta.versaoAtual + 1}`}
         texto={`A versão fica registrada com o seu nome e a data. Toda a equipe passa a ver esta versão.${outroSalvou ? ` Atenção: ${quemFoi(meta.updatedBy, user?.uid)} salvou a v${meta.versaoAtual} enquanto você editava.` : ''}`}
-        placeholder="O que mudou? (opcional) Ex.: atualizei a receita de outubro"
+        placeholder="O que mudou? (opcional) Ex.: atualizei a receita de outubro" inicial={modal === 'salvar' ? resumoAlteracoes() : ''}
         onClose={() => setModal('')}
         onConfirm={async nota => { const r = await salvarVersao(nota, true); if (r.ok) flash(`Versão v${r.n} salva.`); }} />
       <NotaSheet open={modal === 'aprovacao'} titulo="Enviar para aprovação" botao="Enviar para aprovação"
@@ -192,11 +192,12 @@ function Faixa({ cor, texto, children }: { cor: keyof typeof CORES; texto: strin
   );
 }
 
-function NotaSheet({ open, titulo, texto, botao, placeholder, resumo, obrigatoria, onClose, onConfirm }: {
-  open: boolean; titulo: string; texto: string; botao: string; placeholder: string; resumo?: React.ReactNode; obrigatoria?: boolean;
+function NotaSheet({ open, titulo, texto, botao, placeholder, resumo, obrigatoria, inicial, onClose, onConfirm }: {
+  inicial?: string; open: boolean; titulo: string; texto: string; botao: string; placeholder: string; resumo?: React.ReactNode; obrigatoria?: boolean;
   onClose: () => void; onConfirm: (nota: string) => Promise<void>;
 }) {
-  const [nota, setNota] = useState('');
+  // Começa com a nota sugerida (pode editar ou apagar). O componente é recriado a cada abertura.
+  const [nota, setNota] = useState(inicial || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   return (

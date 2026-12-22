@@ -411,6 +411,23 @@ const SECAO_L: Record<string, string> = {
   carga: 'Realizado x projetado', fat: 'Realizado x projetado', rec: 'Receita tarifária', clima: 'Clima', eco: 'Economia', focus: 'Economia',
   gd: 'Geração distribuída', acl: 'Mercado livre', riscos: 'Contratação', parcelab: 'Parcela B + perdas', marcos: 'Próximos marcos', nota: 'Nota metodológica', assin: 'Assinatura',
 };
+/** Nota sugerida ao salvar: as seções que mudaram desde a versão aberta. */
+export function resumoAlteracoes(antes: ReportState | null, agora: ReportState): string {
+  if (!antes) return '';
+  const a = antes as any, b = agora as any, nomes: string[] = [];
+  for (const k of Object.keys(SECAO_L)) {
+    if (igual(a[k], b[k])) continue;
+    let nome = SECAO_L[k];
+    if (k === 'focus' || (k === 'eco' && !igual(a.focus, b.focus))) nome = 'Economia (Focus atualizado)';
+    if (k === 'mudou') nome = igual(a.mudou?.bullets, b.mudou?.bullets) ? 'O que mudou' : 'Leitura da semana (bullets)';
+    if (!nomes.includes(nome)) nomes.push(nome);
+  }
+  if (nomes.includes('Economia (Focus atualizado)')) nomes.splice(nomes.indexOf('Economia'), nomes.includes('Economia') ? 1 : 0);
+  if (!nomes.length) return '';
+  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}` : nomes[0];
+  return `Alterado: ${lista}.`;
+}
+
 function mescla(base: any, meu: any, deles: any, prefere: 'meu' | 'deles', caminho: string, conflitos: Set<string>): any {
   if (igual(meu, base)) return deles;          // não mexi: fica a versão nova
   if (igual(deles, base) || igual(meu, deles)) return meu; // só eu mexi (ou mexemos igual)

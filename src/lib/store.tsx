@@ -13,7 +13,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import type { Unsubscribe } from 'firebase/firestore';
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { ReportState, TipoRel, emptyState, cleanState, cleanV0Snap, calc, mesclarEdicao, nomeReport, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
+import { ReportState, TipoRel, emptyState, cleanState, cleanV0Snap, calc, mesclarEdicao, nomeReport, resumoAlteracoes, proximoDe, quintaDe, segundaDe, semanaIso } from './model';
 import { comFocus } from './focus';
 import { MODELO_PADRAO, MODELOS } from '@/modelos';
 import { aplicarV0, v0Desatualizado } from './v0';
@@ -176,6 +176,8 @@ interface Ctx {
   abrir: (rid: string, versao?: number | null) => Promise<void>;
   update: (fn: (d: ReportState) => void) => void; replace: (s: ReportState) => void;
   salvarVersao: (nota: string, forcar?: boolean) => Promise<Resultado>;
+  /** Nota sugerida: o que mudou desde a versão aberta. */
+  resumoAlteracoes: () => string;
   /** Rascunho → em aprovação. */
   pedirAprovacao: (nota: string) => Promise<Resultado>;
   /** Em aprovação → rascunho (devolver para ajustes). */
@@ -216,6 +218,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [vendoVersao, setVendoVersao] = useState<number | null>(null);
   const [mesclada, setMesclada] = useState<Mesclada | null>(null);
   const mesclaRef = useRef<{ base: ReportState; meu: ReportState; deles: ReportState } | null>(null);
+  const inicialRef = useRef<ReportState | null>(null);
   const latest = useRef(S);
   const ctxRef = useRef({ rid: null as string | null, base: 0, alterado: false });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -292,7 +295,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (agora) write(); else timer.current = setTimeout(write, 900);
   }, [user]);
 
-  const definir = (r: string | null, st: ReportState, b: number, alt: boolean) => {
+  const definir = (r: string | null, st: ReportState, b: number, alt: boolean, orig?: ReportState) => {
+    inicialRef.current = orig ?? st;
     ctxRef.current = { rid: r, base: b, alterado: alt };
     latest.current = st; setRid(r); setS(st); setBase(b); setAlterado(alt); setMesclada(null);
   };
@@ -350,12 +354,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (!st) st = await versaoState(r, mt.versaoAtual);
     st = comNome(st, mt);
+    // Versão salva, sem minhas alterações: base da nota sugerida ao salvar.
+    const orig: ReportState = alt ? comNome(await versaoState(r, mt.versaoAtual), mt) : JSON.parse(JSON.stringify(st));
     if (permissoes(perfilRef.current).editar(mt)) {
       const x = await comV0(st);
       if (x.mudou) { st = x.st; alt = true; }
     }
     if (mt.status !== 'enviado') st = await comFocus(st);
-    definir(r, st, b, alt);
+    definir(r, st, b, alt, orig);
     setMesclada(info);
     if (info) gravarDraft(st, true);
     setReady(true);
@@ -503,15 +509,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const pode = useMemo(() => permissoes(perfil), [perfil]);
   const somenteLeitura = !pode.editar(meta) || vendoVersao != null;
+  const resumoAlt = useCallback(() => resumoAlteracoes(inicialRef.current, latest.current), []);
 
   const value = useMemo<Ctx>(() => ({
     user, access, perfil, isMaster: pode.nivel === 4, pode, recheck,
     relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
     mesclada, resolverConflitos, fecharMesclada,
-    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe,
+    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe, resumoAlteracoes: resumoAlt,
   }), [user, access, perfil, pode, recheck, relatorios, listaPronta, pendente, areaAntiga, rid, meta, S, ready, saving, alterado, base, vendoVersao, somenteLeitura,
     mesclada, resolverConflitos, fecharMesclada,
-    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe]);
+    abrir, update, replace, salvarVersao, pedirAprovacao, devolver, reabrir, aprovar, descartar, restaurar, criar, excluir, carregarVersoes, estadoDe, resumoAlt]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 
