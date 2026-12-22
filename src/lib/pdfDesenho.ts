@@ -114,10 +114,12 @@ export async function htmlParaPdf(html: string, titulo: string): Promise<Uint8Ar
     for (const im of d.images) {
       if (!im.naturalWidth || imgs.has(im.src)) continue;
       if (im.src.startsWith('data:image/png') && im.closest('.hdr')) { imgs.set(im.src, await pdf.embedPng(im.src)); continue; }
-      // Mapas: reduz ao tamanho de impressão para o arquivo ficar leve.
-      const k = Math.min(1, 1100 / im.naturalWidth), cv = document.createElement('canvas');
-      cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
-      const cx = cv.getContext('2d')!; cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+      // Mapas: moldura 4:3 igual para todos (a imagem fica inteira, centralizada) e tamanho de impressão leve.
+      const mapa = !!im.closest('.maps'), cv = document.createElement('canvas');
+      const r = Math.min(1, 1100 / im.naturalWidth);
+      cv.width = mapa ? 1100 : Math.round(im.naturalWidth * r); cv.height = mapa ? 825 : Math.round(im.naturalHeight * r);
+      const k = Math.min(cv.width / im.naturalWidth, cv.height / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+      const cx = cv.getContext('2d')!; cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
       imgs.set(im.src, await pdf.embedJpg(cv.toDataURL('image/jpeg', 0.88)));
     }
 
@@ -174,7 +176,7 @@ export async function htmlParaPdf(html: string, titulo: string): Promise<Uint8Ar
           });
           // Faixa da linha alterada (box-shadow inset do CSS).
           if (cs.boxShadow.includes('inset')) caixa(new w.DOMRect(r.left, r.top, 3, r.height), 0, cor(cs.boxShadow.slice(0, cs.boxShadow.indexOf(')') + 1)), null, 0);
-          if (e.tagName === 'IMG') { const im = imgs.get((e as HTMLImageElement).src); if (im) pg.drawImage(im, { x: X(r.left), y: Y(r.bottom), width: r.width * PX, height: r.height * PX }); }
+          if (e.tagName === 'IMG') { const im = imgs.get((e as HTMLImageElement).src), b = n(cs.borderTopWidth); if (im) pg.drawImage(im, { x: X(r.left + b), y: Y(r.bottom - b), width: (r.width - 2 * b) * PX, height: (r.height - 2 * b) * PX }); }
           if (e.tagName === 'LI') { const tam = n(cs.fontSize); pg.drawCircle({ x: X(r.left - 10), y: Y(r.top + n(cs.lineHeight, tam * 1.5) / 2 + 0.5), size: tam * 0.17 * PX, color: cor(cs.color)?.cor }); }
         }
         const ft = cs.fontStyle === 'italic' && n(cs.fontWeight) < 600 ? italico : n(cs.fontWeight) >= 600 ? negrito : normal, tam = n(cs.fontSize), c = cor(cs.color);
