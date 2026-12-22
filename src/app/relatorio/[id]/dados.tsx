@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario,
+  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario, sugestoesMudou,
   faixaContr,
 } from '@/lib/model';
 import { textoFocus } from '@/lib/focus';
@@ -258,6 +258,18 @@ function Mudou({ S, set }: { S: ReportState; set: SetFn }) {
             </View>
           </ScrollView>
         )}
+      </Card> : null}
+      {S.prev ? <Card style={{ padding: 16, gap: 10 }}>
+        <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Sugestões de texto (não vão para o relatório)</Text>
+        <Text style={[st.muted, { fontSize: 13 }]}>Montadas a partir do que mudou desde o report anterior, inclusive o que foi alterado à mão. Leve a frase para um bullet e ajuste o texto lá.</Text>
+        {sugestoesMudou(S).map((t, k) => (
+          <View key={k} style={{ gap: 6, paddingVertical: 6, borderTopWidth: k ? 1 : 0, borderTopColor: c.line }}>
+            <Text style={{ fontFamily: font, fontSize: 13.5, color: c.ink }}>{t}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {S.mudou.bullets.map((b, i) => <Btn key={i} small label={`Usar no bullet ${i + 1}`} onPress={() => set(`mudou.bullets.${i}`, b.trim() ? `${b.trim()} ${t}` : t)} />)}
+            </View>
+          </View>
+        ))}
       </Card> : null}
       <Card style={{ padding: 16, gap: 12 }}>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Leitura da semana</Text>
