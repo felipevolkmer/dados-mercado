@@ -40,7 +40,7 @@ export interface ReportState {
   /** Seção 1: leitura da semana (2 ou 3 bullets) e observações por indicador da tabela. */
   mudou: { bullets: string[]; obs: Record<string, string> };
   /** Cenário oficial de mercado (GWh) e data de aprovação. */
-  merc: { ano: N; anoVar: N; prox: N; proxVar: N; /** Fonte/aprovação do mercado do ano e do ano seguinte. */ aprovado: string; aprovadoProx: string };
+  merc: { ano: N; anoVar: N; prox: N; proxVar: N; /** Mercado realizado do ano anterior ao do report (base das variações). */ anoAnt?: N; /** Fonte/aprovação do mercado do ano e do ano seguinte. */ aprovado: string; aprovadoProx: string };
   premissas: Premissa[];
   cenarios: CenarioHist[];
   /** Seção 3. */
@@ -86,7 +86,7 @@ export function emptyState(): ReportState {
     cfg: { titulo: 'Report Mercado – Diretoria de Regulação', tipo: 'semanal', numero: null, serieAno: ano, data: isoHoje(d), dataBase: '', ano, ref: Math.max(1, d.getMonth()), un: 'GWh' },
     semaforo: { mercado: 'ESTÁVEL', receita: 'OK', contratacao: 'OK' },
     mudou: { bullets: ['', '', ''], obs: {} },
-    merc: { ano: null, anoVar: null, prox: null, proxVar: null, aprovado: '', aprovadoProx: '' },
+    merc: { ano: null, anoVar: null, prox: null, proxVar: null, anoAnt: null, aprovado: '', aprovadoProx: '' },
     premissas: PREMISSAS_PADRAO.map(([id, nome]) => ({ id, nome, valor: id === 'limite' ? 'Entre 100% e 105% (Decreto 5.163/2004)' : '', fonte: '', alterada: '' })),
     cenarios: [{ nome: 'Orçamento aprovado', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão', dataBase: '', gwh: null, vari: null }, { nome: 'Revisão (oficial)', dataBase: '', gwh: null, vari: null }],
     carga: { proj: null, real: null },
@@ -263,6 +263,13 @@ export function mudancas(S: ReportState): Mudanca[] {
   });
 }
 
+/** Var. % de um cenário: ano do report contra o realizado do ano anterior; ano seguinte contra o mercado oficial do ano.
+ *  Sem a base, usa o valor digitado (reports antigos). */
+export function varCenario(S: PrevSnap, k: CenarioHist): N {
+  const base = (k.ano ?? S.cfg.ano) === S.cfg.ano ? S.merc.anoAnt : S.merc.ano;
+  return k.gwh != null && base ? (k.gwh / base - 1) * 100 : k.vari;
+}
+
 /** Compara um trecho do report com o mesmo trecho do anterior (true = mudou). */
 export function difere(S: ReportState, pegar: (x: PrevSnap) => unknown): boolean {
   if (!S.prev) return false;
@@ -313,7 +320,7 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   if (!b.mudou.bullets.length) b.mudou.bullets = ['', '', ''];
   Object.entries(mu.obs || {}).slice(0, 80).forEach(([k, v]) => { b.mudou.obs[str(k, 120)] = str(v, 200); });
   const me = st.merc || {};
-  b.merc = { ano: num(me.ano), anoVar: num(me.anoVar), prox: num(me.prox), proxVar: num(me.proxVar), aprovado: str(me.aprovado, 200), aprovadoProx: str(me.aprovadoProx, 200) };
+  b.merc = { ano: num(me.ano), anoVar: num(me.anoVar), prox: num(me.prox), proxVar: num(me.proxVar), anoAnt: num(me.anoAnt), aprovado: str(me.aprovado, 200), aprovadoProx: str(me.aprovadoProx, 200) };
   if (Array.isArray(st.premissas)) b.premissas = arr(st.premissas, p => ({ id: str(p.id, 60) || 'p', nome: str(p.nome, 120), valor: str(p.valor, 400), fonte: str(p.fonte, 200), alterada: sna(p.alterada) }));
   if (Array.isArray(st.cenarios)) b.cenarios = arr(st.cenarios, x => ({ nome: str(x.nome, 120), dataBase: str(x.dataBase, 40), gwh: num(x.gwh), vari: num(x.vari), ano: num(x.ano) }), 12);
   b.carga = { proj: num(st.carga?.proj), real: num(st.carga?.real) };
