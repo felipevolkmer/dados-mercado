@@ -29,6 +29,18 @@ export function semanaFocus(dataReport: string, agora = new Date()) {
   return { em, ate: somaDias(em, -6) };
 }
 
+/** Sexta-feira da pesquisa do último boletim já publicado (o boletim sai na segunda seguinte). */
+export function ultimoBoletim(agora = new Date()) {
+  const br = new Date(agora.getTime() - 3 * 36e5);
+  let dia = br.toISOString().slice(0, 10);
+  for (let i = 0; i < 7; i++) {
+    const [y, m, d] = dia.split('-').map(Number);
+    if (new Date(y, m - 1, d).getDay() === 1) break;
+    dia = somaDias(dia, -1);
+  }
+  return somaDias(dia, -3);
+}
+
 export function urlFocus(ate: string) {
   const ind = ['PIB Total', 'IPCA', 'Selic', 'Câmbio'].map(i => `Indicador eq '${i}'`).join(' or ');
   const f = `Data ge '${somaDias(ate, -21)}' and Data le '${ate}' and baseCalculo eq 0 and (${ind})`;
@@ -61,11 +73,15 @@ export function aplicarFocus(S: ReportState, linhas: LinhaFocus[], em: string, a
     const k = chaveFocus(e.nome), v = k && valor(k.ind, k.ano, ate);
     if (!k || !v) return e;
     const fmt = (x: number) => (k.ind === 'Câmbio' ? `R$ ${nf(x, 2)}` : `${nf(x, 2)}%`);
-    const ant = valor(k.ind, k.ano, somaDias(ate, -7)), br = fmt(v.Mediana), antes = ant ? fmt(ant.Mediana) : br;
+    // Compara com o valor do report anterior; sem ele, com a pesquisa da semana anterior.
+    const doPrev = S.prev?.eco.find(x => x.nome === e.nome && x.br)?.br;
+    const ant = valor(k.ind, k.ano, somaDias(ate, -7)), br = fmt(v.Mediana);
+    const antes = doPrev || (ant ? fmt(ant.Mediana) : br);
+    const num = (s: string) => Number(s.replace(/[^\d,-]/g, '').replace(',', '.'));
     nomes.push(e.nome);
     if (v.Data > base) base = v.Data;
     // Pesquisa de sexta; o boletim é publicado na segunda seguinte.
-    return { ...e, br, divulgacao: fmtD(somaDias(v.Data, 3)), efeito: antes === br || !ant ? '' : `Revisão para ${v.Mediana > ant.Mediana ? 'cima' : 'baixo'} (era ${antes} na semana anterior)` };
+    return { ...e, br, divulgacao: fmtD(somaDias(v.Data, 3)), efeito: antes === br || (!doPrev && !ant) ? '' : `Revisão para ${num(br) > num(antes) ? 'cima' : 'baixo'} (era ${antes} ${doPrev ? 'no report anterior' : 'na semana anterior'})` };
   });
   return nomes.length ? { ...S, eco, focus: { em, base, nomes } } : S;
 }
@@ -73,8 +89,21 @@ export function aplicarFocus(S: ReportState, linhas: LinhaFocus[], em: string, a
 /** Report ainda não enviado: usa o Focus da última quinta-feira. Sem resposta do BCB, mantém o que está salvo. */
 export async function comFocus(S: ReportState): Promise<ReportState> {
   if (!S.eco.some(e => chaveFocus(e.nome))) return S;
-  const { em, ate } = semanaFocus(S.cfg.data || isoHoje(new Date()));
+  const sem = semanaFocus(S.cfg.data || isoHoje(new Date()));
+  // Atualizado pelo botão com uma pesquisa mais nova: mantém essa pesquisa.
+  const manual = S.focus?.base && S.focus.base > sem.ate ? S.focus : null;
+  const em = manual ? manual.em : sem.em, ate = manual ? manual.base : sem.ate;
   try { return aplicarFocus(S, await buscar(ate), em, ate); } catch { return S; }
+}
+
+/** Botão "Atualizar fontes": usa o último boletim publicado, sem esperar a quinta-feira. */
+export async function atualizarFocus(S: ReportState): Promise<{ S: ReportState; msg: string }> {
+  if (!S.eco.some(e => chaveFocus(e.nome))) return { S, msg: '' };
+  const ate = ultimoBoletim();
+  try {
+    const N = aplicarFocus(S, await buscar(ate), isoHoje(new Date()), ate);
+    return N.focus ? { S: N, msg: `Focus: pesquisa de ${fmtD(N.focus.base)}` } : { S, msg: 'Focus: sem dados novos' };
+  } catch { return { S, msg: 'Focus: o BCB não respondeu' }; }
 }
 
 export const textoFocus = (S: ReportState) => (S.focus ? `Focus (BCB): boletim de ${fmtD(somaDias(S.focus.base, 3))}, com a pesquisa de ${fmtD(S.focus.base)}.` : '');
