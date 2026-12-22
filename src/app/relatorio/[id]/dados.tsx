@@ -508,7 +508,7 @@ function Clima({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }
 function Economia({ S, set, update }: { S: ReportState; set: SetFn; update: UpdFn }) {
   return (
     <Card style={{ padding: 16, gap: 10 }}>
-      {S.focus ? <Text style={[st.muted, { fontSize: 13 }]}>{textoFocus(S)} As linhas do Focus são preenchidas sozinhas, com dados do Banco Central, toda quinta-feira às 20h.</Text> : null}
+      {S.focus ? <Text style={[st.muted, { fontSize: 13 }]}>{textoFocus(S)} As linhas do Focus são preenchidas sozinhas, com dados do Banco Central, toda terça-feira às 9h.</Text> : null}
       {S.eco.map((e, i) => (
         <View key={i} style={[{ gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: c.line }, difere(S, x => x.eco[i] && [x.eco[i].nome, x.eco[i].sc, x.eco[i].br, x.eco[i].divulgacao, x.eco[i].efeito]) && { backgroundColor: '#fff6e0', borderColor: '#f3d08a' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

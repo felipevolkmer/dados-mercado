@@ -1,12 +1,12 @@
 // Expectativas do boletim Focus, lidas direto da API de dados abertos do Banco Central (Olinda).
-// Regra da atualização: toda quinta-feira às 20h (Brasília) o relatório passa a usar a pesquisa mais
-// recente já publicada. O Focus sai na segunda com a pesquisa até a sexta anterior; por isso, na
-// quinta a pesquisa usada é a da sexta da semana anterior. Assim todos veem os mesmos números até a
-// quinta seguinte, sem servidor nem tarefa agendada.
+// Regra da atualização: toda terça-feira às 9h (Brasília) o relatório passa a usar a pesquisa mais
+// recente já publicada. O Focus sai na segunda com a pesquisa da sexta anterior; por isso, na terça
+// a pesquisa usada é a da sexta-feira anterior. Assim todos veem os mesmos números até a terça
+// seguinte, sem servidor nem tarefa agendada. O botão "Atualizar fontes" busca na hora, se preciso.
 import { ReportState, fmtD, isoHoje, nf, somaDias } from './model';
 
 const API = 'https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoAnuais';
-const HORA = 20, ESPERA_MS = 6000;
+const HORA = 9, ESPERA_MS = 6000;
 
 export interface LinhaFocus { Indicador: string; Data: string; DataReferencia: string; Mediana: number }
 
@@ -18,15 +18,15 @@ export function chaveFocus(nome: string): { ind: string; ano: string } | null {
   return ind ? { ind, ano } : null;
 }
 
-/** Quinta-feira da última atualização (até a data do report) e a sexta-feira da pesquisa usada. */
+/** Terça-feira da última atualização (até a data do report) e a sexta-feira da pesquisa usada. */
 export function semanaFocus(dataReport: string, agora = new Date()) {
   const br = new Date(agora.getTime() - 3 * 36e5); // horário de Brasília
   let dia = br.toISOString().slice(0, 10);
-  if (br.getUTCDay() === 4 && br.getUTCHours() < HORA) dia = somaDias(dia, -1);
+  if (br.getUTCDay() === 2 && br.getUTCHours() < HORA) dia = somaDias(dia, -1);
   if (dataReport && dataReport < dia) dia = dataReport;
   const [y, m, d] = dia.split('-').map(Number), sem = new Date(y, m - 1, d).getDay();
-  const em = somaDias(dia, -((sem + 3) % 7));
-  return { em, ate: somaDias(em, -6) };
+  const em = somaDias(dia, -((sem + 5) % 7));
+  return { em, ate: somaDias(em, -4) };
 }
 
 /** Sexta-feira da pesquisa do último boletim já publicado (o boletim sai na segunda seguinte). */
@@ -86,7 +86,7 @@ export function aplicarFocus(S: ReportState, linhas: LinhaFocus[], em: string, a
   return nomes.length ? { ...S, eco, focus: { em, base, nomes } } : S;
 }
 
-/** Report ainda não enviado: usa o Focus da última quinta-feira. Sem resposta do BCB, mantém o que está salvo. */
+/** Report ainda não enviado: usa o Focus da última terça-feira. Sem resposta do BCB, mantém o que está salvo. */
 export async function comFocus(S: ReportState): Promise<ReportState> {
   if (!S.eco.some(e => chaveFocus(e.nome))) return S;
   const sem = semanaFocus(S.cfg.data || isoHoje(new Date()));
@@ -96,7 +96,7 @@ export async function comFocus(S: ReportState): Promise<ReportState> {
   try { return aplicarFocus(S, await buscar(ate), em, ate); } catch { return S; }
 }
 
-/** Botão "Atualizar fontes": usa o último boletim publicado, sem esperar a quinta-feira. */
+/** Botão "Atualizar fontes": usa o último boletim publicado, sem esperar a terça-feira. */
 export async function atualizarFocus(S: ReportState): Promise<{ S: ReportState; msg: string }> {
   if (!S.eco.some(e => chaveFocus(e.nome))) return { S, msg: '' };
   const ate = ultimoBoletim();
