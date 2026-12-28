@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario, sugestoesMudou, proximoMes,
+  MS, N, PrevSnap, ReportState, nomeReport, nomeDoEstado, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario, sugestoesMudou, proximoMes,
   faixaContr,
 } from '@/lib/model';
 import { textoFocus } from '@/lib/focus';
@@ -58,7 +58,7 @@ export default function Dados() {
       setImp({ nome: f.nome, ...lerPlanilha(f.bytes) });
     } catch (e: any) { setMsg(e?.message || 'Não foi possível ler a planilha.'); }
   };
-  const baixar = () => baixarArquivo(`${nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data).split('/').join('-')}.xlsx`, gerarPlanilha(S), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const baixar = () => baixarArquivo(`${nomeDoEstado(S).split('/').join('-')}.xlsx`, gerarPlanilha(S), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
   return (
     <ScrollView contentContainerStyle={{ padding: wide ? 28 : 14, paddingBottom: 64, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
@@ -226,9 +226,14 @@ function Cabecalho({ S, set }: { S: ReportState; set: SetFn }) {
           <DateField label="Data do report (emissão)" value={S.cfg.data} onChange={v => set('cfg.data', v)} style={{ flexBasis: 170 }} />
           <Field label="Ano de referência" value={String(S.cfg.ano)} inputMode="numeric" onChange={v => { const n = parseInt(v, 10); if (n > 1999 && n < 2100) set('cfg.ano', n); }} box={{ flexBasis: 120 }} />
         </View>
-        <View style={{ gap: 4 }}>
-          <Text style={st.lbl}>Nome do relatório (gerado automaticamente)</Text>
-          <Text style={{ fontFamily: font, fontSize: 16, fontWeight: '700', color: c.ink }}>{nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data)}</Text>
+        <View style={{ gap: 6 }}>
+          <Field box={COL} label="Nome do relatório" value={S.cfg.nome} onChange={v => set('cfg.nome', v.slice(0, 120))} placeholder={nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data)} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <Text style={[st.muted, { fontSize: 12.5, flexShrink: 1 }]}>{S.cfg.nome.trim()
+              ? `Nome próprio. O automático seria “${nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data)}”.`
+              : 'Em branco, vale o nome automático (mostrado no campo). Digite para dar outro nome. A mudança vale ao salvar a versão.'}</Text>
+            {S.cfg.nome.trim() ? <Btn small label="Voltar ao nome automático" onPress={() => set('cfg.nome', '')} /> : null}
+          </View>
         </View>
         <Field box={COL} label="Título da folha" value={S.cfg.titulo} onChange={v => set('cfg.titulo', v)} />
       </Card>

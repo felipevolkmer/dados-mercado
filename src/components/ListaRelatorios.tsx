@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Relatorio, STATUS_REL, StatusRel, nomeRel, useApp } from '@/lib/store';
-import { MF, MS, ReportState, fmtD, isoHoje, nomeReport, pc, quintaDe, segundaDe } from '@/lib/model';
+import { MF, MS, ReportState, fmtD, isoHoje, nomeReport, pc, quintaDe, segundaDe, semanaIso, somaDias } from '@/lib/model';
 import { MODELOS, Modelo, modeloDe } from '@/modelos';
 import { baixarArquivo, escolherArquivo, podeBaixar } from '@/lib/arquivo';
 import { exportPdf } from '@/lib/pdf';
@@ -19,7 +19,7 @@ export function ListaRelatorios({ embutido = false, filtroInicial = 'todos' }: {
   const { relatorios, listaPronta, user, pode, pendente, criar, excluir, estadoDe } = useApp();
   const { width } = useWindowDimensions();
   const narrow = width < 900;
-  const [novo, setNovo] = useState<{ modelo: string } | null>(null);
+  const [novo, setNovo] = useState<{ modelo: string; semanal?: boolean } | null>(null);
   const [confirmar, setConfirmar] = useState<Relatorio | null>(null);
   const [armed, setArmed] = useState('');
   const [q, setQ] = useState('');
@@ -112,7 +112,12 @@ export function ListaRelatorios({ embutido = false, filtroInicial = 'todos' }: {
             <Text style={[st.h2, { fontSize: 28 }]}>Relatórios</Text>
             <Text style={st.muted}>{pode.criar ? 'Modelos disponíveis e todos os relatórios da equipe, do rascunho ao envio.' : 'Relatórios aprovados e enviados.'}</Text>
           </View>}
-          {pode.criar ? <Btn kind="pri" label="+ Relatório extraordinário" onPress={() => setNovo({ modelo: modelo || MODELOS[0].id })} style={{ minHeight: 44, paddingHorizontal: 18 }} /> : null}
+          {pode.criar ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Btn label="+ Report semanal" onPress={() => setNovo({ modelo: modelo || MODELOS[0].id, semanal: true })} style={{ minHeight: 44, paddingHorizontal: 16 }} />
+              <Btn kind="pri" label="+ Relatório extraordinário" onPress={() => setNovo({ modelo: modelo || MODELOS[0].id })} style={{ minHeight: 44, paddingHorizontal: 18 }} />
+            </View>
+          ) : null}
         </View>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
@@ -188,7 +193,7 @@ export function ListaRelatorios({ embutido = false, filtroInicial = 'todos' }: {
         </Card>
       </View>
 
-      {novo ? <NovoRelatorio aberto modeloId={novo.modelo} onClose={() => setNovo(null)} /> : null}
+      {novo ? <NovoRelatorio aberto semanal={!!novo.semanal} modeloId={novo.modelo} onClose={() => setNovo(null)} /> : null}
       <Sheet open={!!confirmar} onClose={() => setConfirmar(null)} title="Você tem alterações não salvas">
         <Text style={st.muted}>Há alterações suas ainda não salvas em “{nomeRel(pend)}”. Ao abrir “{nomeRel(confirmar)}”, elas serão descartadas.</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
@@ -306,11 +311,23 @@ function Opcao({ on, l, d, onPress }: { on: boolean; l: string; d: string; onPre
 }
 
 /** Janela "Novo relatório": título, data, período e de onde vêm os dados (último enviado ou planilha Excel). */
-function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boolean; baseInicial?: string; modeloId: string; onClose: () => void }) {
+function NovoRelatorio({ aberto, baseInicial, modeloId, onClose, semanal = false }: { aberto: boolean; baseInicial?: string; modeloId: string; onClose: () => void; semanal?: boolean }) {
   const { relatorios, criar, estadoDe } = useApp();
   const M = modeloDe(modeloId);
   const enviados = relatorios.filter(r => r.status === 'enviado' && r.modelo === M.id).sort((a, b) => (b.dataReport + b.enviadoAt).localeCompare(a.dataReport + a.enviadoAt));
-  const ultimo = enviados[0];
+  // Report semanal (ordinário): semanas sem report, das 8 últimas até a próxima; a sugestão segue a
+  // sequência (a primeira semana sem report depois do último semanal).
+  const semanais = relatorios.filter(r => r.origem === 'relatorio' && r.modelo === M.id && r.tipo === 'semanal' && r.semana);
+  const existentes = new Set(semanais.map(r => r.semana));
+  const hojeSeg = segundaDe();
+  const candidatas = Array.from({ length: 10 }, (_, i) => somaDias(hojeSeg, (i - 8) * 7)).filter(w => !existentes.has(w));
+  const ultimaSem = [...semanais].sort((a, b) => b.semana.localeCompare(a.semana))[0]?.semana || '';
+  const sugerida = candidatas.find(w => w > ultimaSem) || candidatas.find(w => w === hojeSeg) || candidatas[candidatas.length - 1] || '';
+  const [semana, setSemana] = useState('');
+  const semSel = semana || sugerida;
+  const anterior = semSel ? [...semanais].filter(r => r.semana < semSel).sort((a, b) => b.semana.localeCompare(a.semana))[0] : undefined;
+  const ultimo = semanal && anterior ? anterior : enviados[0];
+  const ultimoEnviado = enviados[0];
   // Próximo número de extraordinário do ano: maior vigente + 1.
   const proximoNome = (iso: string) => {
     const ano = Number((iso || hojeISO()).slice(0, 4));
@@ -330,7 +347,7 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
     setPrep(true); setErr(''); setPlan(null);
     setBase(baseInicial || (ultimo ? ultimo.id : 'excel'));
     setRef(ultimo ? ultimo.ref : Math.max(1, new Date().getMonth()));
-    setData(hojeISO());
+    setData(hojeISO()); setSemana('');
   }
   if (!aberto && prep) setPrep(false);
 
@@ -351,14 +368,46 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
   };
 
   return (
-    <Sheet open={aberto} onClose={onClose} title="Novo relatório extraordinário">
+    <Sheet open={aberto} onClose={onClose} title={semanal ? 'Novo report semanal' : 'Novo relatório extraordinário'}>
       <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ gap: 12 }}>
-        <Text style={[st.muted, { fontSize: 13 }]}>Os reports semanais abrem sozinhos toda segunda-feira. Use este relatório para análises fora da rotina; ele recebe o próximo número de extraordinário do ano.</Text>
+        <Text style={[st.muted, { fontSize: 13 }]}>{semanal
+          ? 'O report semanal abre sozinho toda segunda-feira. Use esta opção para criar o de uma semana que ficou sem report (por exemplo, depois de uma exclusão). O nome segue a sequência: semana do ano e data de emissão (quinta-feira).'
+          : 'Os reports semanais abrem sozinhos toda segunda-feira. Use este relatório para análises fora da rotina; ele recebe o próximo número de extraordinário do ano.'}</Text>
+        {semanal ? (
+          <View style={{ gap: 8 }}>
+            <Text style={st.lbl}>Semana</Text>
+            {candidatas.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {candidatas.map(w => {
+                  const on = w === semSel, iso = semanaIso(w);
+                  return (
+                    <Pressable key={w} onPress={() => { setSemana(w); const a = [...semanais].filter(r => r.semana < w).sort((x, y) => y.semana.localeCompare(x.semana))[0]; if (a) { setBase(a.id); setRef(a.ref); } }}
+                      style={[{ paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: c.line }, on && { backgroundColor: c.navy, borderColor: c.navy }]}>
+                      <Text style={{ fontFamily: font, fontWeight: '700', fontSize: 13, color: on ? '#fff' : c.ink }}>Semana {iso.semana}</Text>
+                      <Text style={{ fontFamily: font, fontSize: 11.5, color: on ? '#dbe5ef' : c.mute }}>{fmtD(w).slice(0, 5)} a {fmtD(somaDias(w, 6)).slice(0, 5)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : <Text style={[st.muted, { fontSize: 13 }]}>Todas as semanas recentes já têm report.</Text>}
+            {semSel ? (
+              <View style={{ gap: 2 }}>
+                <Text style={st.lbl}>Nome</Text>
+                <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '700', color: c.ink }}>{nomeReport('semanal', semanaIso(semSel).semana, semanaIso(semSel).ano, quintaDe(semSel))}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         <Text style={st.lbl}>Usar os dados de</Text>
         {ultimo ? (
           <Opcao on={base === ultimo.id} onPress={() => { setBase(ultimo.id); setRef(ultimo.ref); }}
-            l={`Último report enviado: ${nomeRel(ultimo)}`}
-            d={`Enviado ${quando(ultimo.enviadoAt)} · até ${MS[ultimo.ref - 1]}/${ultimo.ano}${ultimo.kpi.acc != null ? ` · assertividade ${pc(ultimo.kpi.acc)}` : ''}`} />
+            l={semanal && anterior ? `Report da semana anterior: ${nomeRel(ultimo)}` : `Último report enviado: ${nomeRel(ultimo)}`}
+            d={`${ultimo.status === 'enviado' ? `Enviado ${quando(ultimo.enviadoAt)}` : STATUS_REL[ultimo.status].l}${` · até ${MS[ultimo.ref - 1]}/${ultimo.ano}`}${ultimo.kpi.acc != null ? ` · assertividade ${pc(ultimo.kpi.acc)}` : ''}`} />
+        ) : null}
+        {semanal && ultimoEnviado && ultimo && ultimoEnviado.id !== ultimo.id ? (
+          <Opcao on={base === ultimoEnviado.id} onPress={() => { setBase(ultimoEnviado.id); setRef(ultimoEnviado.ref); }}
+            l={`Último report enviado: ${nomeRel(ultimoEnviado)}`}
+            d={`Enviado ${quando(ultimoEnviado.enviadoAt)} · até ${MS[ultimoEnviado.ref - 1]}/${ultimoEnviado.ano}`} />
         ) : null}
         <Opcao on={base === 'excel'} onPress={() => setBase('excel')} l="Importar planilha Excel"
           d={plan ? `Arquivo: ${plan.nome}` : 'Arquivo .xlsx no layout fixo do modelo (baixe o modelo abaixo, já preenchido com o último report).'} />
@@ -373,13 +422,14 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
             <Text style={[st.muted, { fontSize: 12.5 }]}>Os mapas de anomalia não vêm da planilha: envie as imagens na aba Dados.</Text>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+        {semanal ? <Opcao on={base === 'branco'} onPress={() => setBase('branco')} l="Em branco" d="Começa sem dados." /> : null}
+        {!semanal ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           <DateField label="Data do relatório" value={data} onChange={setData} style={{ flexBasis: 160, flexGrow: 0 }} />
           <View style={{ gap: 5, flexGrow: 2, flexBasis: 260, justifyContent: 'flex-end' }}>
             <Text style={st.lbl}>Nome (gerado automaticamente)</Text>
             <Text style={{ fontFamily: font, fontSize: 15, fontWeight: '700', color: c.ink, paddingVertical: 10 }}>{data ? proximoNome(data) : '–'}</Text>
           </View>
-        </View>
+        </View> : null}
         <Text style={st.lbl}>Receita realizada até</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {MS.map((m, i) => (
@@ -393,7 +443,22 @@ function NovoRelatorio({ aberto, baseInicial, modeloId, onClose }: { aberto: boo
       </ScrollView>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
         <Btn label="Cancelar" onPress={onClose} />
-        <Btn label={busy ? 'Criando…' : 'Criar relatório'} kind="pri" disabled={busy || (base === 'excel' && !plan)} onPress={async () => {
+        <Btn label={busy ? 'Criando…' : 'Criar relatório'} kind="pri" disabled={busy || (base === 'excel' && !plan) || (semanal && !semSel)} onPress={async () => {
+          if (semanal) {
+            if (!semSel) { setErr('Escolha a semana.'); return; }
+            if (base === 'excel' && !plan) { setErr('Escolha a planilha para importar.'); return; }
+            setBusy(true); setErr('');
+            const o = { titulo: '', data: quintaDe(semSel), ref, modelo: M.id, base, estado: base === 'excel' ? plan?.estado : undefined, arquivo: plan?.nome };
+            try {
+              // id fixo da semana; se o histórico de um report excluído ainda ocupa esse id, usa um novo.
+              let id: string;
+              try { id = await criar({ ...o, auto: { id: `semanal-${semSel}`, semana: semSel, manual: true } }); }
+              catch { id = await criar({ ...o, auto: { id: `semanal-${semSel}-${Date.now().toString(36)}`, semana: semSel, manual: true } }); }
+              onClose(); router.push({ pathname: '/relatorio/[id]/dados', params: { id } });
+            } catch (e: any) { setErr(e?.code === 'permission-denied' ? 'Sem permissão para criar relatórios.' : 'Não foi possível criar. Tente de novo.'); }
+            setBusy(false);
+            return;
+          }
           if (!data) { setErr('Informe a data do report (dd/mm/aaaa).'); return; }
           if (base === 'excel' && !plan) { setErr('Escolha a planilha para importar.'); return; }
           setBusy(true); setErr('');

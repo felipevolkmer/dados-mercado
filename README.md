@@ -34,6 +34,8 @@ Relatórios enviados ficam travados. Só o master pode **Reabrir para correção
 ### Report Mercado semanal
 
 - **Nomes:** os semanais se chamam “Report Semana X de ANO - dd/mm/aaaa” (X = semana do ano, ISO 8601; data = emissão, na quinta). Os extraordinários, criados em “+ Relatório extraordinário”, se chamam “Relatório Extraordinário Y de ANO - dd/mm/aaaa”, com Y sequencial no ano: o próximo número é o maior vigente + 1, então o número de um extraordinário excluído no fim da fila volta a ser usado.
+- **Report semanal à mão:** em Relatórios, “+ Report semanal” cria o report de uma semana sem report (por exemplo, depois de uma exclusão). Mostra as semanas recentes sem report e sugere a próxima da sequência; os dados podem vir do report da semana anterior, do último enviado, de uma planilha Excel ou em branco. O nome segue a mesma regra (semana do ano, emissão na quinta). Se um report semanal foi excluído, o histórico dele continua no banco; por isso o novo recebe um id diferente.
+- **Nome próprio:** em Dados › Cabeçalho, o campo “Nome do relatório” troca o nome automático por outro (vale ao salvar a versão; “Voltar ao nome automático” desfaz). Fica em `state.cfg.nome` e em `relatorios/{id}.nomeProprio`.
 
 - **Abertura automática:** toda segunda-feira, o primeiro editor, aprovador ou master que entra no app abre o report da semana (id `semanal-AAAA-MM-DD`, com a segunda-feira), copiando os dados do report anterior e guardando uma cópia dele para comparação. O id fixo impede dois reports na mesma semana. Editores podem editar esses reports abertos automaticamente.
 - **Prazo:** emissão (aprovação) até quinta-feira, para estar disponível na sexta de manhã. O app avisa quando o prazo é hoje ou está atrasado.

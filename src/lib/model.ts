@@ -18,6 +18,9 @@ export function nomeReport(tipo: TipoRel, numero: N, ano: number, data: string) 
   const d = data ? String(data).slice(0, 10).split('-').reverse().join('/') : '';
   return `${tipo === 'extraordinario' ? 'Relatório Extraordinário' : 'Report Semana'} ${numero ?? '?'} de ${ano}${d ? ' - ' + d : ''}`;
 }
+/** Nome do relatório: o nome próprio, se houver; senão o automático. */
+export const nomeDoEstado = (S: { cfg: { nome?: string; tipo: TipoRel; numero: N; serieAno: number; data: string } }) =>
+  (S.cfg.nome || '').trim() || nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data);
 /** Classificação antiga (OK, ESTÁVEL...): não aparece mais; fica no tipo só para ler as versões já salvas. */
 export type Sem = 'OK' | 'ESTÁVEL' | 'ATENÇÃO' | 'CRÍTICO';
 const SEMS: Sem[] = ['OK', 'ESTÁVEL', 'ATENÇÃO', 'CRÍTICO'];
@@ -35,7 +38,8 @@ export interface MapaImg { l: string; src: string }
 export interface ReportState {
   /** dataBase: campo antigo ("dados atualizados até"); hoje vale sempre a data do report (cfg.data). */
   /** tipo e numero formam o nome: semana do ano (semanal) ou sequência do ano (extraordinário). */
-  cfg: { titulo: string; tipo: TipoRel; numero: N; serieAno: number; data: string; dataBase: string; ano: number; ref: number; un: string };
+  /** nome: nome próprio do relatório; vazio = nome automático (semana do ano ou sequência de extraordinários). */
+  cfg: { titulo: string; nome: string; tipo: TipoRel; numero: N; serieAno: number; data: string; dataBase: string; ano: number; ref: number; un: string };
   semaforo: { mercado: Sem; receita: Sem; contratacao: Sem };
   /** Seção 1: leitura da semana (2 ou 3 bullets) e observações por indicador da tabela. */
   mudou: { bullets: string[]; obs: Record<string, string> };
@@ -83,7 +87,7 @@ export const isoHoje = (d = new Date()) => `${d.getFullYear()}-${String(d.getMon
 export function emptyState(): ReportState {
   const d = new Date(), ano = d.getFullYear();
   return {
-    cfg: { titulo: 'Report Mercado – Diretoria de Regulação', tipo: 'semanal', numero: null, serieAno: ano, data: isoHoje(d), dataBase: '', ano, ref: Math.max(1, d.getMonth()), un: 'GWh' },
+    cfg: { titulo: 'Report Mercado – Diretoria de Regulação', nome: '', tipo: 'semanal', numero: null, serieAno: ano, data: isoHoje(d), dataBase: '', ano, ref: Math.max(1, d.getMonth()), un: 'GWh' },
     semaforo: { mercado: 'ESTÁVEL', receita: 'OK', contratacao: 'OK' },
     mudou: { bullets: ['', '', ''], obs: {} },
     merc: { ano: null, anoVar: null, prox: null, proxVar: null, anoAnt: null, aprovado: '', aprovadoProx: '' },
@@ -337,7 +341,7 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
   st = st && typeof st === 'object' ? st : {};
   const c = st.cfg || {};
   b.cfg = {
-    titulo: str(c.titulo, 200) || b.cfg.titulo, tipo: c.tipo === 'extraordinario' ? 'extraordinario' : 'semanal', numero: num(c.numero), serieAno: num(c.serieAno) || num(c.ano) || b.cfg.ano, data: str(c.data, 10) || b.cfg.data, dataBase: str(c.dataBase, 10),
+    titulo: str(c.titulo, 200) || b.cfg.titulo, nome: str(c.nome, 120).trim(), tipo: c.tipo === 'extraordinario' ? 'extraordinario' : 'semanal', numero: num(c.numero), serieAno: num(c.serieAno) || num(c.ano) || b.cfg.ano, data: str(c.data, 10) || b.cfg.data, dataBase: str(c.dataBase, 10),
     ano: num(c.ano) || b.cfg.ano, ref: Math.min(12, Math.max(1, num(c.ref) || b.cfg.ref)), un: str(c.un, 20) || 'GWh',
   };
   const s = st.semaforo || {};

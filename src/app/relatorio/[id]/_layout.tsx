@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Slot, router, useLocalSearchParams, usePathname } from 'expo-router';
 import { STATUS_REL, nomeRel, useApp } from '@/lib/store';
+import { nomeDoEstado } from '@/lib/model';
 import { MF, fmtD, quintaDe } from '@/lib/model';
 import { exportPdf } from '@/lib/pdf';
 import { atualizarFontes } from '@/lib/fontes';
@@ -52,7 +53,7 @@ export default function RelatorioLayout() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 260, gap: 4 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '600', color: c.ink }}>{nomeRel(meta)}</Text>
+                <Text style={{ fontFamily: font, fontSize: 22, fontWeight: '600', color: c.ink }}>{ready && S && rid === meta.id ? nomeDoEstado(S) : nomeRel(meta)}</Text>
                 <Tag fg={sr.fg} bg={sr.bg}>{sr.l}</Tag>
                 {meta.origem === 'relatorio' ? <Tag fg={c.navy} bg="#e8eef4">v{vendoVersao ?? meta.versaoAtual}</Tag> : <Tag fg={c.mute} bg={c.surf2}>formato antigo</Tag>}
               </View>
