@@ -2,7 +2,7 @@
 // Regra de ouro: só aparece o que tem dado. Linha, coluna, gráfico ou seção vazios não saem, e a numeração se ajusta.
 // O que mudou desde o report anterior aparece só na seção 1; o resto do documento não leva destaque nem marca.
 import {
-  ReportState, MS, nomeReport, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, cabecalhoTxt, sg, yy, varCenario, N,
+  ReportState, MS, nomeDoEstado, calc, difere, fmtD, mm, mudancas, nf, pcs, premissaMudou, premissasTodas, cabecalhoTxt, sg, yy, varCenario, N,
   faixaContr,
 } from './model';
 import { chRec, chDev, chClima } from './charts';
@@ -79,7 +79,7 @@ export function reportHtml(S: ReportState) {
   /** Seção numerada: sem conteúdo não sai, e as seguintes sobem de número. `m` = mudou (undefined = sem a marca). */
   let nSec = 0;
   const secao = (t: string, corpo: string, m?: boolean) => (corpo.trim() ? `<h2>${++nSec}. ${t}${m === undefined ? '' : okTag(m)}</h2>${corpo}\n` : '');
-  const P = S.prev, nome = nomeReport(S.cfg.tipo, S.cfg.numero, S.cfg.serieAno, S.cfg.data);
+  const P = S.prev, nome = nomeDoEstado(S);
 
   // Cabeçalho
   const sem = (['mercado', 'receita', 'contratacao'] as const).filter(k => st[k] !== '–').map(k => {
