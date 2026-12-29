@@ -362,7 +362,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const x = await comV0(st);
       if (x.mudou) { st = x.st; alt = true; }
     }
-    if (mt.status !== 'enviado') st = await comFocus(st);
+    if (mt.status !== 'enviado') {
+      st = await comFocus(st);
+      // "Mudou na semana?" passou a ser só automático: tira o sim/não marcado à mão.
+      st = { ...st, premissas: st.premissas.map(p => ({ ...p, alterada: '' })) };
+    }
     definir(r, st, b, alt, orig);
     setMesclada(info);
     if (info) gravarDraft(st, true);
