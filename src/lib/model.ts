@@ -56,7 +56,8 @@ export interface ReportState {
   clima: { n: number; ini: number; hist: N[]; ant: N[]; antR: N[]; atu: N[]; atuR: N[]; meses: MesClima[]; prevPeriodo: string; prevTexto: string; prevEfeito: N; prevFonte: string; imgs: MapaImg[] };
   eco: LinhaEco[];
   /** Linhas preenchidas pelo Focus (BCB): quinta da atualização, data da pesquisa e nomes dos indicadores. */
-  focus: { em: string; base: string; nomes: string[] } | null;
+  /** base = data da pesquisa (BCB); boletim = data de publicação; textoPib/textoRel = frase automática do PIB e o report em que foi gerada. */
+  focus: { em: string; base: string; nomes: string[]; boletim?: string; textoPib?: string; textoRel?: string } | null;
   gd: { mw: N; mwMes: N; comp: N; compProj: N; saldo: N; tarifa: N; efeito: N; reg: string };
   acl: { part: N; partAnt: N; ucs: N; gwh: N; obs: string };
   riscos: { contr: N; limInf: N; limite: N; pb: N; pbPeriodo: string; alertas: Alerta[] };
@@ -216,10 +217,14 @@ export function premissasTodas(S: PrevSnap & { v0?: V0Snap | null }): Premissa[]
  *  O "sim/não" manual só vale em reports antigos já enviados (o app limpa nos que estão em edição). */
 export function premissaMudou(S: ReportState, p: Premissa): boolean {
   if (p.alterada) return p.alterada === 'sim';
+  // Economia com a frase automática do Focus: mudou só se algum PIB foi revisado.
+  if (p.id === 'economia' && S.focus?.textoPib && p.valor === S.focus.textoPib) return /revisado/.test(p.valor);
   if (!S.prev) return false;
   const a = premissasTodas(cleanSnap(S.prev)).find(x => x.id === p.id);
+  // A data do Focus na fonte muda toda semana; não conta como mudança.
+  const fonte = (f: string) => f.replace(/Focus( BCB)?( \d{2}\/\d{2}\/\d{4})?/gi, 'Focus BCB');
   // Preencher uma fonte que estava vazia não é mudança de premissa.
-  return !!a && (a.valor !== p.valor || (!!a.fonte.trim() && a.fonte !== p.fonte));
+  return !!a && (a.valor !== p.valor || (!!a.fonte.trim() && fonte(a.fonte) !== fonte(p.fonte)));
 }
 
 /* ---------- o que mudou ---------- */
@@ -369,7 +374,8 @@ function limpar(st: any, comImagens: boolean): PrevSnap {
     imgs: [0, 1, 2].map(k => { const im = (cl.imgs || [])[k] || {}; return { l: str(im.l, 80), src: comImagens && IMGRE.test(str(im.src, 600000)) ? str(im.src, 600000) : '' }; }),
   };
   if (Array.isArray(st.eco)) b.eco = arr(st.eco, e => ({ nome: str(e.nome, 120), sc: str(e.sc, 40), br: str(e.br, 40), divulgacao: str(e.divulgacao, 40), efeito: str(e.efeito, 120), mexe: sna(e.mexe) }), 20);
-  b.focus = st.focus?.em ? { em: str(st.focus.em, 10), base: str(st.focus.base, 10), nomes: (Array.isArray(st.focus.nomes) ? st.focus.nomes : []).slice(0, 20).map((x: unknown) => str(x, 120)) } : null;
+  b.focus = st.focus?.em ? { em: str(st.focus.em, 10), base: str(st.focus.base, 10), nomes: (Array.isArray(st.focus.nomes) ? st.focus.nomes : []).slice(0, 20).map((x: unknown) => str(x, 120)),
+    ...(st.focus.boletim ? { boletim: str(st.focus.boletim, 10) } : {}), ...(st.focus.textoPib ? { textoPib: str(st.focus.textoPib, 400), textoRel: str(st.focus.textoRel, 10) } : {}) } : null;
   const g = st.gd || {};
   b.gd = { mw: num(g.mw), mwMes: num(g.mwMes), comp: num(g.comp), compProj: num(g.compProj), saldo: num(g.saldo), tarifa: num(g.tarifa), efeito: num(g.efeito), reg: str(g.reg) };
   const a = st.acl || {};
