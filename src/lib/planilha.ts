@@ -2,14 +2,13 @@
 // (já preenchido com os dados de um report) e lê os dados preenchidos.
 // Um .xlsx é um zip de arquivos XML; aqui só usamos o necessário (texto e número).
 import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
-import { MS, N, PREMISSAS_PADRAO, ReportState, SNA, emptyState, parseNum, varCenario } from './model';
+import { MS, N, PREMISSAS_PADRAO, ReportState, SNA, emptyState, parseNum, premissaMudou, varCenario } from './model';
 
 type Cel = string | number | null;
 type Aba = { nome: string; linhas: Cel[][]; larguras: number[] };
 
 const CLIMA: [keyof ReportState['clima'], string][] = [['hist', 'Média histórica'], ['ant', 'Ano anterior'], ['antR', 'Ranking ano anterior'], ['atu', 'Ano atual'], ['atuR', 'Ranking ano atual']];
 const isoBr = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split('-').reverse().join('/') : d);
-const snaTxt = (v: SNA) => (v === 'sim' ? 'Sim' : v === 'nao' ? 'Não' : '');
 const kv = (nome: string, pares: [string, Cel][], larg = [44, 70]): Aba => ({ nome, larguras: larg, linhas: [['Campo', 'Valor'], ...pares.map(([k, v]) => [k, v])] });
 
 /* ---------- montar as abas a partir do relatório ---------- */
@@ -24,7 +23,7 @@ function abas(S: ReportState): Aba[] {
       [`Mercado ${Y} oficial (GWh)`, S.merc.ano], [`Variação ${Y} (%)`, S.merc.anoVar], [`Mercado ${Y + 1} oficial (GWh)`, S.merc.prox], [`Variação ${Y + 1} (%)`, S.merc.proxVar], ['Cenário aprovado em', S.merc.aprovado], [`Fonte do mercado ${Y + 1}`, S.merc.aprovadoProx],
     ]),
     { nome: 'Cenários', larguras: [30, 16, 16, 24, 10], linhas: [['Cenário', 'Data-base', 'Mercado (GWh)', 'Var. vs ano anterior (%)', 'Ano'], ...S.cenarios.map(c => [c.nome, c.dataBase, c.gwh, varCenario(S, c), c.ano ?? Y])] },
-    { nome: 'Premissas', larguras: [28, 60, 36, 12], linhas: [['Premissa', 'Valor vigente', 'Fonte / data', 'Alterada? (Sim/Não)'], ...S.premissas.map(p => [p.nome, p.valor, p.fonte, snaTxt(p.alterada)])] },
+    { nome: 'Premissas', larguras: [28, 60, 36, 12], linhas: [['Premissa', 'Valor vigente', 'Fonte / data', 'Mudou na semana? (automático)'], ...S.premissas.map(p => [p.nome, p.valor, p.fonte, premissaMudou(S, p) ? 'Sim' : 'Não'])] },
     kv('Realizado', [
       ['Carga acumulada no ano – projetada (GWh)', S.carga.proj], ['Carga acumulada no ano – realizada (GWh)', S.carga.real],
       ['Último mês faturado (ex.: nov/26)', S.fat.mes], ['Mercado faturado – projetado (GWh)', S.fat.proj], ['Mercado faturado – realizado (GWh)', S.fat.real],
@@ -168,7 +167,7 @@ export function lerPlanilha(bytes: Uint8Array): { estado: ReportState; avisos: s
   const pr = tabela('Premissas');
   if (aba('Premissas', false)) S.premissas = pr.slice(0, 30).map((l, i) => {
     const nome = texto(l[0]), padrao = PREMISSAS_PADRAO.find(([, n]) => semAcento(n) === semAcento(nome));
-    return { id: padrao ? padrao[0] : `p${i}-${semAcento(nome).replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`, nome, valor: texto(l[1] ?? null), fonte: texto(l[2] ?? null), alterada: sna(l[3] ?? null) };
+    return { id: padrao ? padrao[0] : `p${i}-${semAcento(nome).replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`, nome, valor: texto(l[1] ?? null), fonte: texto(l[2] ?? null), alterada: '' };
   });
   const re = kvs('Realizado');
   if (re) {

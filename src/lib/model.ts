@@ -212,7 +212,8 @@ export function premissasTodas(S: PrevSnap & { v0?: V0Snap | null }): Premissa[]
   return [...auto, ...S.premissas];
 }
 
-/** Uma premissa mudou? Respeita o "sim/não" escolhido; senão compara com o report anterior. */
+/** Uma premissa mudou? Sempre automático: compara com o report anterior.
+ *  O "sim/não" manual só vale em reports antigos já enviados (o app limpa nos que estão em edição). */
 export function premissaMudou(S: ReportState, p: Premissa): boolean {
   if (p.alterada) return p.alterada === 'sim';
   if (!S.prev) return false;

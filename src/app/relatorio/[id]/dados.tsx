@@ -6,7 +6,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp, setPath } from '@/lib/store';
 import {
-  MS, N, PrevSnap, ReportState, nomeReport, nomeDoEstado, SNA, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario, sugestoesMudou, proximoMes,
+  MS, N, PrevSnap, ReportState, nomeReport, nomeDoEstado, SecId, calc, difere, fmtD, missing, mudancas, nf, parseNum, pcs, periodoRealizado, premissaMudou, premissasTodas, sg, yy, varCenario, sugestoesMudou, proximoMes,
   faixaContr,
 } from '@/lib/model';
 import { textoFocus } from '@/lib/focus';
@@ -21,7 +21,7 @@ import { v0AprovadoDe } from '@/lib/v0store';
 const SECS: { id: SecId; t: string; d: string }[] = [
   { id: 'cabecalho', t: 'Cabeçalho', d: 'Número, datas e título do relatório.' },
   { id: 'mudou', t: 'O que mudou', d: 'As tabelas são montadas sozinhas, comparando com o report anterior e com o V0 do ano. Escreva 2 ou 3 bullets de leitura.' },
-  { id: 'premissas', t: 'Premissas vigentes', d: 'Premissa alterada fica destacada e vai para a seção 1. Premissa sem valor não aparece no relatório.' },
+  { id: 'premissas', t: 'Premissas vigentes', d: 'Premissa alterada vai para a seção 1, com “Mudou na semana?” marcado sozinho. Premissa sem valor não aparece no relatório.' },
   { id: 'realizado', t: 'Realizado x projetado', d: 'Carga acumulada no ano, último mês faturado e receita tarifária mês a mês.' },
   { id: 'clima', t: '4.1 Clima', d: 'Sensação térmica, ranking, previsão para os próximos meses e efeito estimado.' },
   { id: 'economia', t: '4.2 Economia', d: 'Focus, produção industrial, varejo e serviços: data da divulgação e efeito na projeção.' },
@@ -169,7 +169,6 @@ const Selo = ({ mudou }: { mudou: boolean }) => (
   </Text>
 );
 
-const SNA_OPC: { v: SNA; l: string }[] = [{ v: '', l: 'Automático' }, { v: 'sim', l: 'Sim' }, { v: 'nao', l: 'Não' }];
 type UpdFn = (fn: (d: ReportState) => void) => void;
 
 /** Desvios automáticos em relação ao V0 do ano de referência (vai também para o relatório). */
@@ -306,7 +305,7 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
       </Card>
       <Card style={{ padding: 16, gap: 10 }}>
         <Text style={{ fontFamily: font, fontWeight: '600', color: c.ink }}>Demais premissas</Text>
-        <Text style={[st.muted, { fontSize: 13 }]}>“Mudou na semana?” em automático compara com o report anterior; escolha Sim ou Não para forçar.</Text>
+        <Text style={[st.muted, { fontSize: 13 }]}>“Mudou na semana?” é automático: vira Sim quando o valor ou a fonte muda em relação ao report anterior.</Text>
         {S.premissas.map((p, i) => {
           const mud = premissaMudou(S, p);
           return (
@@ -319,8 +318,8 @@ function Premissas({ S, set, update }: { S: ReportState; set: SetFn; update: Upd
               <Field box={COL} label="Fonte / data" value={p.fonte} onChange={v => set(`premissas.${i}.fonte`, v)} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <Text style={st.lbl}>Mudou na semana?</Text>
-                <Opcoes value={p.alterada} options={SNA_OPC} onChange={v => set(`premissas.${i}.alterada`, v)} />
-                <Text style={[st.muted, { fontSize: 12.5 }]}>{mud ? 'Vai destacada e entra na seção 1.' : 'Sem alteração.'}</Text>
+                <Text style={{ fontFamily: font, fontSize: 13.5, fontWeight: mud ? '700' : '400', color: c.ink }}>{mud ? 'Sim' : 'Não'}</Text>
+                <Text style={[st.muted, { fontSize: 12.5 }]}>{mud ? 'Mudou em relação ao report anterior; entra na seção 1.' : S.prev ? 'Igual ao report anterior.' : 'Sem report anterior para comparar.'}</Text>
               </View>
             </View>
           );
