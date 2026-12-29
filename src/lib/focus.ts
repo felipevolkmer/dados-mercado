@@ -41,6 +41,27 @@ export function ultimoBoletim(agora = new Date()) {
   return somaDias(dia, -3);
 }
 
+/** Feriados nacionais e dias sem expediente bancário (Carnaval), em que o BCB não publica o boletim. */
+function feriados(ano: number): Set<string> {
+  // Páscoa (algoritmo de Meeus) para as datas móveis.
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  const pascoa = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].map(x => `${ano}-${x}`);
+  return new Set([...fixos, somaDias(pascoa, -48), somaDias(pascoa, -47), somaDias(pascoa, -2), somaDias(pascoa, 60)]);
+}
+const diaSemana = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getDay(); };
+
+/** Data do boletim: primeira segunda-feira depois da pesquisa; em feriado, o dia útil seguinte. */
+export function dataBoletim(pesquisa: string): string {
+  let dia = somaDias(pesquisa, 1);
+  while (diaSemana(dia) !== 1) dia = somaDias(dia, 1);
+  while (diaSemana(dia) === 0 || diaSemana(dia) === 6 || feriados(Number(dia.slice(0, 4))).has(dia)) dia = somaDias(dia, 1);
+  return dia;
+}
+
 export function urlFocus(ate: string) {
   const ind = ['PIB Total', 'IPCA', 'Selic', 'Câmbio'].map(i => `Indicador eq '${i}'`).join(' or ');
   const f = `Data ge '${somaDias(ate, -21)}' and Data le '${ate}' and baseCalculo eq 0 and (${ind})`;
@@ -69,6 +90,7 @@ export function aplicarFocus(S: ReportState, linhas: LinhaFocus[], em: string, a
     .reduce<LinhaFocus | null>((a, l) => (!a || l.Data > a.Data ? l : a), null);
   const nomes: string[] = [];
   let base = '';
+  const pib: { ano: string; br: string; antes: string | null }[] = [];
   const eco = S.eco.map(e => {
     const k = chaveFocus(e.nome), v = k && valor(k.ind, k.ano, ate);
     if (!k || !v) return e;
@@ -80,10 +102,32 @@ export function aplicarFocus(S: ReportState, linhas: LinhaFocus[], em: string, a
     const num = (s: string) => Number(s.replace(/[^\d,-]/g, '').replace(',', '.'));
     nomes.push(e.nome);
     if (v.Data > base) base = v.Data;
-    // Pesquisa de sexta; o boletim é publicado na segunda seguinte.
-    return { ...e, br, divulgacao: fmtD(somaDias(v.Data, 3)), efeito: antes === br || (!doPrev && !ant) ? '' : `Revisão para ${num(br) > num(antes) ? 'cima' : 'baixo'} (era ${antes} ${doPrev ? 'no report anterior' : 'na semana anterior'})` };
+    if (k.ind === 'PIB Total') {
+      // Boletim imediatamente anterior: a última pesquisa antes da segunda-feira da semana anterior.
+      const lim = somaDias(dataBoletim(v.Data), -7);
+      const pa = linhas.filter(l => l.Indicador === k.ind && l.DataReferencia === k.ano && l.Data < lim && isFinite(l.Mediana))
+        .reduce<LinhaFocus | null>((x, l) => (!x || l.Data > x.Data ? l : x), null);
+      pib.push({ ano: k.ano, br, antes: pa ? fmt(pa.Mediana) : null });
+    }
+    // Data do boletim calculada a partir da data da pesquisa que vem do BCB.
+    return { ...e, br, divulgacao: fmtD(dataBoletim(v.Data)), efeito: antes === br || (!doPrev && !ant) ? '' : `Revisão para ${num(br) > num(antes) ? 'cima' : 'baixo'} (era ${antes} ${doPrev ? 'no report anterior' : 'na semana anterior'})` };
   });
-  return nomes.length ? { ...S, eco, focus: { em, base, nomes } } : S;
+  if (!nomes.length) return S;
+  const boletim = dataBoletim(base);
+  const textoPib = pib.sort((a, b) => a.ano.localeCompare(b.ano))
+    .map(p => (!p.antes ? `PIB ${p.ano} em ${p.br}` : p.antes !== p.br ? `PIB ${p.ano} revisado para ${p.br}, ante ${p.antes} na semana anterior` : `PIB ${p.ano} estável em ${p.br}`))
+    .join('; ') + (pib.length ? ' (Focus)' : '');
+  // Premissa Economia: a data do Focus na fonte é sempre a do boletim; a frase do PIB é automática,
+  // mas, se alguém a editou neste report, a edição fica.
+  const ant = S.focus;
+  const premissas = S.premissas.map(p => {
+    if (p.id !== 'economia') return p;
+    const fonte = /Focus/i.test(p.fonte) ? p.fonte.replace(/Focus( BCB)?( \d{2}\/\d{2}\/\d{4})?/i, `Focus BCB ${fmtD(boletim)}`)
+      : [p.fonte.trim(), `Focus BCB ${fmtD(boletim)}`].filter(Boolean).join('; ');
+    const editado = ant?.textoPib && ant.textoRel === S.cfg.data && p.valor.trim() && p.valor !== ant.textoPib;
+    return { ...p, fonte, valor: textoPib && !editado ? textoPib : p.valor };
+  });
+  return { ...S, eco, premissas, focus: { em, base, nomes, boletim, ...(textoPib ? { textoPib, textoRel: S.cfg.data } : {}) } };
 }
 
 /** Report ainda não enviado: usa o Focus da última terça-feira. Sem resposta do BCB, mantém o que está salvo. */
@@ -106,4 +150,5 @@ export async function atualizarFocus(S: ReportState): Promise<{ S: ReportState; 
   } catch { return { S, msg: 'Focus: o BCB não respondeu' }; }
 }
 
-export const textoFocus = (S: ReportState) => (S.focus ? `Focus (BCB): boletim de ${fmtD(somaDias(S.focus.base, 3))}, com a pesquisa de ${fmtD(S.focus.base)}.` : '');
+// Reports antigos (sem a data do boletim gravada) continuam como foram enviados.
+export const textoFocus = (S: ReportState) => (S.focus ? `Focus (BCB): boletim de ${fmtD(S.focus.boletim || somaDias(S.focus.base, 3))}, com a pesquisa de ${fmtD(S.focus.base)}.` : '');

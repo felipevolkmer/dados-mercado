@@ -13,7 +13,8 @@ import { textoFocus } from './focus';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const br = (s: string) => esc(s).replace(/\n/g, '<br>');
 const vz = (s: string) => (s && s.trim() ? esc(s) : '');
-const n0 = (v: number | null, d = 0, u = '') => (v == null ? '' : nf(v, d) + (u ? ' ' + u : ''));
+// Percentual sai colado ao número (48,8%); as demais unidades, com espaço (2.717 MW).
+const n0 = (v: number | null, d = 0, u = '') => (v == null ? '' : nf(v, d) + (u === '%' ? '%' : u ? ' ' + u : ''));
 const dev = (v: number | null) => (v == null ? '' : `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${pcs(v)}</span>`);
 
 /** Tabela do report: `n` = coluna numérica. Coluna sem nenhum dado não sai; sem linhas, não sai tabela. */
@@ -41,8 +42,6 @@ table.t tr{break-inside:avoid;page-break-inside:avoid}
 table.t td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 table.v0{table-layout:fixed;width:100%}table.v0 td{word-wrap:break-word}
 @media screen and (max-width:600px){table.t{font-size:10.5px}table.t th,table.t td{padding:5px 4px}table.v0{table-layout:auto}table.v0 col,table.v0 th:first-child,table.v0 td:first-child{display:none}table.v0 td.n{white-space:normal}}
-tr.mud td{background:#fff6e0}
-tr.mud td:first-child{box-shadow:inset 3px 0 0 #f2a516}
 .tag{display:inline-block;font-size:10px;font-weight:700;border-radius:99px;padding:1px 7px;white-space:nowrap}
 .tag.m{background:#f2a516;color:#fff}.tag.s{background:#eef1f4;color:#6b7785}
 .sec-ok{font-size:11px;color:#6b7785;font-weight:600;margin-left:6px}
@@ -61,7 +60,6 @@ figure h4{margin:0 0 2px;font-size:12.5px;color:#17324d}
 svg{width:100%;height:auto;display:block}
 .maps{display:flex;gap:8px}.maps div{flex:1;text-align:center;font-size:11px;font-weight:700}.maps img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#fff;border:1px solid #ddd;margin-top:3px}
 .box{border:1px solid #e1e6eb;border-radius:8px;padding:8px 10px;margin:6px 0 10px}
-.box.mud{background:#fff6e0;border-color:#f3d08a}
 .alerta{color:#b3261e;font-weight:700}
 .pos{color:#0e7f6e}.neg{color:#b3261e}
 .nota{font-size:11.5px;color:#3b4652;font-style:italic;break-inside:avoid;page-break-inside:avoid}
@@ -186,7 +184,6 @@ ${a.obs.trim() ? `<p>${br(a.obs)}</p>` : ''}`;
 <h1>${esc(S.cfg.titulo)}</h1>
 <p class="sub"><b>${esc(nome)}</b></p>
 ${sem ? `<div class="sem">${sem}</div>` : ''}
-${tem ? '<p class="leg">Linhas em amarelo mudaram desde o report anterior.</p>' : ''}
 ${corpo}${S.assin.nome ? `<div class="ass"><b>${esc(S.assin.nome)}</b><span>${esc(S.assin.cargo)}</span></div>` : ''}
 </td></tr></tbody></table>
 </body></html>`;

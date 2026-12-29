@@ -521,7 +521,7 @@ function Economia({ S, set, update }: { S: ReportState; set: SetFn; update: UpdF
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {S.focus?.nomes.includes(e.nome) ? (
-              <Text style={{ fontFamily: font, fontSize: 14, color: c.ink, paddingVertical: 6 }}><Text style={{ fontWeight: '700' }}>{e.br}</Text> · pesquisa de {e.divulgacao}{e.efeito ? ` · ${e.efeito}` : ''}<Text style={{ color: c.mute }}> · automático (BCB)</Text></Text>
+              <Text style={{ fontFamily: font, fontSize: 14, color: c.ink, paddingVertical: 6 }}><Text style={{ fontWeight: '700' }}>{e.br}</Text> · boletim de {e.divulgacao}{e.efeito ? ` · ${e.efeito}` : ''}<Text style={{ color: c.mute }}> · automático (BCB)</Text></Text>
             ) : (
               <>
                 <TextCell w={110} value={e.sc} placeholder="SC (ex.: –8,1%)" onChange={v => set(`eco.${i}.sc`, v)} />
