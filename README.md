@@ -123,7 +123,7 @@ A publicação é automática: depois que um pull request é aprovado e entra no
 ```bash
 npm run build:pages   # gera dist/ com o caminho /dados-mercado
 ```
-Depois envie o conteúdo de `dist/` para o ramo `gh-pages`. O endereço é https://felipevolkmer.github.io/dados-mercado (o domínio `felipevolkmer.github.io` já está autorizado no login do Firebase).
+Depois envie o conteúdo de `dist/` para o ramo `gh-pages`. O endereço é https://regulacao-dr.github.io/dados-mercado (o domínio `regulacao-dr.github.io` já está autorizado no login do Firebase).
 
 ### 5. Android / iOS (opcional)
 O login Google nativo usa `@react-native-google-signin/google-signin`, que precisa de build de desenvolvimento (não roda no Expo Go):
