@@ -273,11 +273,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (access !== 'ok' || !nv) return;
     // Visualizador só pode ler os enviados: a consulta precisa pedir só eles.
     const qRel = editorOuMais ? query(collection(db, 'relatorios'), orderBy('updatedAt', 'desc'), limit(500)) : query(collection(db, 'relatorios'), where('status', '==', 'enviado'), limit(500));
-    const u1 = onSnapshot(qRel, q => { setRels(q.docs.map(d => cleanRel(d.id, d.data()))); setListaPronta(true); }, () => setListaPronta(true));
-    const u2 = onSnapshot(query(collection(db, 'reports'), orderBy('savedAt', 'desc'), limit(500)), q => setAntigos(q.docs.map(d => legadoEnvio(d.id, d.data()))), () => {});
+    // Se a leitura for recusada (por exemplo, logo depois da aprovação do cadastro ou da troca da senha
+    // temporária, antes de o banco registrar a mudança), tenta de novo em alguns segundos em vez de
+    // deixar a lista vazia até a página ser recarregada.
+    let vivo = true, tentativa = 0, espera: ReturnType<typeof setTimeout> | null = null;
+    let u1: () => void = () => {}, u2: () => void = () => {};
+    const ouvir = () => {
+      u1 = onSnapshot(qRel, q => { tentativa = 0; setRels(q.docs.map(d => cleanRel(d.id, d.data()))); setListaPronta(true); }, () => {
+        setListaPronta(true);
+        if (vivo && tentativa < 6) { tentativa++; espera = setTimeout(() => { if (vivo) { u1(); u2(); ouvir(); } }, 1500 * tentativa); }
+      });
+      u2 = onSnapshot(query(collection(db, 'reports'), orderBy('savedAt', 'desc'), limit(500)), q => setAntigos(q.docs.map(d => legadoEnvio(d.id, d.data()))), () => {});
+    };
+    ouvir();
     const u3 = editorOuMais ? onSnapshot(collection(db, 'rascunhos'), q => setRascAntigos(q.docs.map(d => legadoRascunho(d.id, d.data())).filter((x): x is Relatorio => !!x)), () => {}) : () => {};
     const u4 = user && editorOuMais ? onSnapshot(doc(db, 'drafts', user.uid), d => { const x = d.data(); setPendente(x && x.alterado && x.rid ? String(x.rid) : null); setAreaAntiga(!!(x && !x.rid && x.state)); }, () => {}) : () => {};
-    return () => { u1(); u2(); u3(); u4(); };
+    return () => { vivo = false; if (espera) clearTimeout(espera); u1(); u2(); u3(); u4(); };
   }, [access, user, nv, editorOuMais]);
   useEffect(() => { antigosRef.current = antigos; }, [antigos]);
   // Só entram os relatórios de modelos ativos; os do modelo antigo ficam guardados no banco.
