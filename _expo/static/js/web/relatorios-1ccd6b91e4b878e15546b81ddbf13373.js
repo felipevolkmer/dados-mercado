@@ -1,0 +1,1 @@
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return c}}),r(d[0]);var t=r(d[1]),o=r(d[2]),n=r(d[3]);function c(){const{f:c}=(0,t.useLocalSearchParams)(),u='aprovacao'===c?'aprovacao':'todos';return(0,n.jsx)(o.ListaRelatorios,{filtroInicial:u},u)}},769,[12,772,788,6]);
